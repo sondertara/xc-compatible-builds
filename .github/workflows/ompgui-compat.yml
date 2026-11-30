@@ -7,6 +7,10 @@ on:
         description: "Upstream nornzach/oh-my-pi-gui release tag (empty = latest)"
         required: false
         default: ""
+      monorepo_sha:
+        description: "Optional nornzach/oh-my-pi commit SHA override (empty = sidecar-source.json)"
+        required: false
+        default: ""
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -76,6 +80,8 @@ jobs:
 
       - name: Checkout oh-my-pi-gui and pinned oh-my-pi monorepo
         id: fetch
+        env:
+          INPUT_MONOREPO_SHA: ${{ inputs.monorepo_sha }}
         run: |
           set -euo pipefail
           mkdir -p _upstream
@@ -83,7 +89,7 @@ jobs:
             "https://github.com/nornzach/oh-my-pi-gui.git" _upstream/gui-src
 
           CORE_REPO="$(python3 -c 'import json; print(json.load(open("_upstream/gui-src/sidecar-source.json"))["repo"])')"
-          CORE_COMMIT="$(python3 -c 'import json; print(json.load(open("_upstream/gui-src/sidecar-source.json"))["commit"])')"
+          CORE_COMMIT="${INPUT_MONOREPO_SHA:-$(python3 -c 'import json; print(json.load(open("_upstream/gui-src/sidecar-source.json"))["commit"])')}"
           echo "Resolved core: ${CORE_REPO}@${CORE_COMMIT}"
 
           git init _upstream/oh-my-pi
@@ -93,22 +99,12 @@ jobs:
           rm -rf _upstream/oh-my-pi/packages/gui
           mv _upstream/gui-src _upstream/oh-my-pi/packages/gui
 
-          BUN_VER="$(python3 -c '
-          import json
-          pkg = json.load(open("_upstream/oh-my-pi/package.json"))
-          pm = pkg.get("packageManager", "")
-          if pm.startswith("bun@"):
-              print(pm.split("@", 1)[1].split("+", 1)[0])
-          else:
-              print("1.2.15")
-          ')"
-          echo "bun_version=$BUN_VER" >> "$GITHUB_OUTPUT"
           echo "core_commit=$CORE_COMMIT" >> "$GITHUB_OUTPUT"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: ${{ steps.fetch.outputs.bun_version }}
+          bun-version-file: _upstream/oh-my-pi/package.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -137,10 +133,7 @@ jobs:
         run: |
           set -euo pipefail
           cd _upstream/oh-my-pi
-          bun install --frozen-lockfile || bun install
-          if [ ! -d packages/gui/node_modules ]; then
-            (cd packages/gui && (bun install --frozen-lockfile || bun install))
-          fi
+          bun install
 
       - name: Build hermetic GLIBC 2.17 pi_natives via Bazel
         run: |

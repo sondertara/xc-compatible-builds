@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 REPLACEMENTS = 0
@@ -26,30 +27,51 @@ def replace(path: Path, old: str, new: str, label: str) -> None:
     REPLACEMENTS += 1
 
 
+def replace_regex(
+    path: Path,
+    pattern: str,
+    repl: str | Callable[[re.Match[str]], str],
+    label: str,
+) -> None:
+    global REPLACEMENTS
+    text = path.read_text()
+    new_text, count = re.subn(pattern, repl, text)
+    if count == 0:
+        raise SystemExit(f"{path.name}: expected {label} snippet not found")
+    path.write_text(new_text)
+    REPLACEMENTS += count
+
+
 def patch_index(assets: Path) -> None:
     index = next(assets.glob("index-*.js"), None)
     if index is None:
         raise SystemExit("index-*.js not found")
 
     # Version parser: lookbehind -> leading boundary capture group.
-    old = (
-        "var dT=/(?<![\\d.])\\d{1,3}(?:\\.\\d{1,3})*(?![\\d.])(?![bB]\\b|x\\d)/;"
-        "function fT(e){let t=e.replace(/\\([^)]*\\)/g,``).match(dT);"
-        "return t?t[0].split(`.`).map(Number):null}"
+    ver_pat = (
+        r"var ([A-Za-z_$][\w$]*)=/\(\?<!\[\\d\.\]\)\\d\{1,3\}\(\?:\\\.\\d\{1,3\}\)\*"
+        r"\(\?!\[\\d\.\]\)\(\?!\[bB\]\\b\|x\\d\)/;"
+        r"function ([A-Za-z_$][\w$]*)\(([A-Za-z_$][\w$]*)\)"
+        r"\{let ([A-Za-z_$][\w$]*)=\3\.replace\(/\\\(\[\^\)\]\*\\\)/g,``\)\.match\(\1\);"
+        r"return \4\?\4\[0\]\.split\(`\.`\)\.map\(Number\):null\}"
     )
-    new = (
-        "var dT=/(?:^|[^\\d.])(\\d{1,3}(?:\\.\\d{1,3})*)(?![\\d.])(?![bB]\\b|x\\d)/;"
-        "function fT(e){let t=e.replace(/\\([^)]*\\)/g,``).match(dT);"
-        "return t?t[1].split(`.`).map(Number):null}"
+    replace_regex(
+        index,
+        ver_pat,
+        lambda m: (
+            f"var {m.group(1)}=/(?:^|[^\\d.])(\\d{{1,3}}(?:\\.\\d{{1,3}})*)(?![\\d.])(?![bB]\\b|x\\d)/;"
+            f"function {m.group(2)}({m.group(3)}){{let {m.group(4)}={m.group(3)}.replace(/\\([^)]*\\)/g,``).match({m.group(1)});"
+            f"return {m.group(4)}?{m.group(4)}[1].split(`.`).map(Number):null}}"
+        ),
+        "version lookbehind",
     )
-    replace(index, old, new, "version lookbehind")
 
     # Class static block -> static field.  The field must be followed by ';'
     # because the next token in the minified class body is '#e'.
-    replace(
+    replace_regex(
         index,
-        "static{iQ(this,`OrderedDict`)}#e;",
-        "static __wk40=iQ(this,`OrderedDict`);#e;",
+        r"static\{([A-Za-z_$][\w$]*)\(this,`OrderedDict`\)\}#e;",
+        lambda m: f"static __wk40={m.group(1)}(this,`OrderedDict`);#e;",
         "OrderedDict static block",
     )
 
@@ -71,7 +93,12 @@ def patch_plain_runs(assets: Path) -> None:
     plain = next(assets.glob("plainRuns-*.js"), None)
     if plain is None:
         raise SystemExit("plainRuns-*.js not found")
-    replace(plain, "ce=/(?<=\\n)/", "ce=/\\n/", "line split lookbehind")
+    replace_regex(
+        plain,
+        r"\b([A-Za-z_$][\w$]*)=/\(\?<=\\n\)/",
+        lambda m: f"{m.group(1)}=/\\n/",
+        "line split lookbehind",
+    )
 
 
 def patch_editor_colors(assets: Path) -> None:
