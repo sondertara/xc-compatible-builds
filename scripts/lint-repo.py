@@ -55,6 +55,13 @@ def lint_workflow_data(label: str, text: str) -> list[str]:
                         f"{label}: job '{job_name}' ({step_label}) uses 'pipefail' inside container without shell: bash"
                     )
 
+    for job_name, job_def in jobs.items():
+        if isinstance(job_def, dict) and job_def.get("uses") == "./.github/workflows/release-index.yml":
+            errors.append(
+                f"{label}: job '{job_name}' must not call release-index.yml via workflow_call; "
+                "register the workflow's name in release-index.yml on.workflow_run.workflows instead"
+            )
+
     return errors
 
 
@@ -122,6 +129,43 @@ def lint_app_configs(root: Path) -> list[str]:
     return errors
 
 
+def lint_release_index_wiring(root: Path) -> list[str]:
+    """Ensure every registered app's build workflow is listed in release-index.yml on.workflow_run.workflows."""
+    errors: list[str] = []
+    ri_path = root / ".github" / "workflows" / "release-index.yml"
+    try:
+        ri_data = yaml.safe_load(ri_path.read_text(encoding="utf-8")) or {}
+    except Exception as exc:  # noqa: BLE001
+        return [f".github/workflows/release-index.yml: failed to parse YAML: {exc}"]
+
+    # PyYAML (YAML 1.1) parses unquoted `on:` as boolean True.
+    on_block = ri_data.get("on")
+    if on_block is None:
+        on_block = ri_data.get(True)
+    wf_run = (on_block or {}).get("workflow_run") or {}
+    watched_names = set(wf_run.get("workflows") or [])
+    if not watched_names:
+        return [".github/workflows/release-index.yml: on.workflow_run.workflows is missing or empty"]
+
+    registry = yaml.safe_load((root / "configs" / "apps.yml").read_text(encoding="utf-8")) or {}
+    for entry in registry.get("apps") or []:
+        if not isinstance(entry, dict) or not entry.get("config"):
+            continue
+        cfg = yaml.safe_load((root / entry["config"]).read_text(encoding="utf-8")) or {}
+        wf_name = str(cfg.get("workflow") or "app-build.yml")
+        wf_path = root / ".github" / "workflows" / wf_name
+        if not wf_path.is_file():
+            continue
+        wf_data = yaml.safe_load(wf_path.read_text(encoding="utf-8")) or {}
+        display_wf_name = wf_data.get("name")
+        if display_wf_name not in watched_names:
+            errors.append(
+                f".github/workflows/release-index.yml: missing '{display_wf_name}' (from {wf_name}) in on.workflow_run.workflows"
+            )
+
+    return errors
+
+
 def lint_installers(root: Path) -> list[str]:
     errors: list[str] = []
     for path in sorted((root / "apps").glob("*/installer.sh")):
@@ -150,6 +194,9 @@ def run_self_test() -> int:
     assert lint_installer_bytes("bad-installer.sh", b"exit 0\n__PAYLOAD_BELOW__"), "Expected missing newline to fail"
     assert not lint_installer_bytes("good-installer.sh", b"exit 0\n__PAYLOAD_BELOW__\n")
 
+    coupled_wf = "jobs:\n  index:\n    uses: ./.github/workflows/release-index.yml\n"
+    assert lint_workflow_data("coupled.yml", coupled_wf), "Expected workflow_call to release-index.yml to fail"
+
     print("lint-repo.py self-test passed")
     return 0
 
@@ -165,6 +212,7 @@ def main() -> int:
     errors = []
     errors.extend(lint_workflows(ROOT))
     errors.extend(lint_app_configs(ROOT))
+    errors.extend(lint_release_index_wiring(ROOT))
     errors.extend(lint_installers(ROOT))
 
     if errors:

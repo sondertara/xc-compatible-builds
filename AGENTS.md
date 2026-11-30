@@ -6,7 +6,7 @@ When onboarding a new application or inspecting architecture routes, read [`READ
 
 - **Node 24-native action versions**: Pin Node 24-compatible major versions matching existing workflows (`actions/checkout@v5`, `actions/setup-node@v6`, `actions/setup-go@v6`, `actions/cache@v5`, `actions/upload-artifact@v6`, `actions/download-artifact@v7`, `oven-sh/setup-bun@v2`).
 - **Explicit `bash` in `container:` jobs**: Add `defaults.run.shell: bash` at workflow or job scope whenever a job runs inside a minimal `container:` (such as `ubuntu:20.04`), where default `/bin/sh` (`dash`) rejects `set -o pipefail`.
-- **Release & index updates**: Pass `--latest=false` on `gh release create` and `gh release edit`, and chain the final `index` job via `uses: ./.github/workflows/release-index.yml`.
+- **Release & index updates**: Pass `--latest=false` on `gh release create` and `gh release edit`. Do not add an `index` job calling `release-index.yml` inside app workflows; instead register the workflow's exact top-level `name:` under `on.workflow_run.workflows` in [`.github/workflows/release-index.yml`](.github/workflows/release-index.yml).
 
 ## App Registration & Packaging
 

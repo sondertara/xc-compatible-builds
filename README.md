@@ -125,7 +125,7 @@
 | 工作流文件 | 职责说明 | 触发方式 |
 |------------|----------|----------|
 | `upstream-watch.yml` | 遍历 `configs/apps.yml` 比对上游最新 Release；若本仓尚无对应 `<id>-<tag>` 资产则自动派发构建 | 每周一 `02:00 UTC` / 手动 / `push`（仅 Dry-Run） |
-| `release-index.yml` | 汇总全部 `<id>-v<semver>` Release，自动更新本页版本索引表与 `release/index.json` | 各应用发版后联动调用 / 每日定时 / 手动 |
+| `release-index.yml` | 汇总全部 `<id>-v<semver>` Release，自动更新本页版本索引表与 `release/index.json` | 监听各应用构建完成（`workflow_run`） / 每日定时 / 手动 |
 | `dbx-compat.yml` | DBX（MyGO Sidecar + 官方静态 `dbx-web-bin` + WebKitGTK 4.0 前端降级与 UI 冒烟）构建发布 | 手动 / Upstream Watch 派发 |
 | `ompweb-compat.yml` | OmpWeb（MyGO Sidecar + 官方 `ompweb` + 内置 `ompweb-omp` + WebKitGTK 4.0 降级与 UI 冒烟）构建发布 | 手动 / Upstream Watch 派发 |
 | `ompgui-compat.yml` | OmpGUI（Electron 36 + Bazel Hermetic `glibc 2.17` `pi_natives` 重编与 Sidecar 解包审计）构建发布 | 手动 / Upstream Watch 派发 |

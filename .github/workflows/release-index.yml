@@ -2,11 +2,20 @@ name: Release index
 
 # GitHub Releases are a single chronological stream.  This workflow keeps a
 # per-application index (README table + release/index.json) up to date.
-# It is called by each app's release job (the GITHUB_TOKEN-created release
-# event does not trigger workflows), and can also be run manually/on schedule.
+# It listens to completed build workflows via `workflow_run` (decoupled from
+# each app's run so index pushes serialize in one global concurrency group on
+# `main`), and can also be run manually or on schedule.
 
 on:
-  workflow_call:
+  workflow_run:
+    workflows:
+      - "App Build (single app, glibc 2.31)"
+      - "DBX Kylin compat (glibc 2.31 / WebKitGTK 4.0)"
+      - "GoNavi Compat Build (glibc 2.31)"
+      - "OmpGUI Kylin V10 Compatible Build"
+      - "OmpWeb Kylin compat (glibc 2.31 / WebKitGTK 4.0)"
+      - "ThinkRail Kylin compat (glibc 2.31 / WebKitGTK 4.0)"
+    types: [completed]
   workflow_dispatch:
   schedule:
     - cron: "0 4 * * *"
@@ -26,6 +35,7 @@ defaults:
 
 jobs:
   index:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
