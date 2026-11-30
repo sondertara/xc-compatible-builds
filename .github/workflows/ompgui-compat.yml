@@ -254,7 +254,7 @@ jobs:
             libxrandr2 \
             libxshmfence1 \
             libnspr4
-          ldd --version | head -n 1
+          ldd --version | sed -n '1p'
 
       - name: Checkout repository
         uses: actions/checkout@v5
