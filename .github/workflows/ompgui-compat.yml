@@ -234,7 +234,7 @@ jobs:
                 /etc/apt/sources.list.orig > /etc/apt/sources.list
               rm -rf /var/lib/apt/lists/*
               if apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 update && \
-                 apt-cache policy python3 2>/dev/null | grep -qE 'Candidate:\s+\S'; then
+                 apt-cache show python3 >/dev/null 2>&1; then
                 updated=1
                 break
               fi
@@ -244,7 +244,7 @@ jobs:
           else
             for attempt in 1 2 3; do
               if apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=15 update && \
-                 apt-cache policy python3 2>/dev/null | grep -qE 'Candidate:\s+\S'; then
+                 apt-cache show python3 >/dev/null 2>&1; then
                 break
               fi
               [ "$attempt" -lt 3 ] || exit 1
@@ -317,7 +317,7 @@ jobs:
             echo "=== ldd $bin ==="
             out="$(LD_LIBRARY_PATH="stage/OmpGUI" ldd "$bin" 2>&1 || true)"
             printf '%s\n' "$out"
-            if printf '%s\n' "$out" | grep -q "not found"; then
+            if [[ "$out" == *"not found"* ]]; then
               failed=1
             fi
           done
