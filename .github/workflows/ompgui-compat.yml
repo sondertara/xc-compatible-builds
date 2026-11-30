@@ -225,14 +225,33 @@ jobs:
         run: |
           set -euo pipefail
           export DEBIAN_FRONTEND=noninteractive
-          for attempt in 1 2 3; do
-            if apt-get -o Acquire::Retries=5 update; then
-              break
-            fi
-            [ "$attempt" -lt 3 ] || exit 1
-            sleep 5
-          done
-          apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+          if [ "${{ matrix.arch }}" = "amd64" ]; then
+            cp /etc/apt/sources.list /etc/apt/sources.list.orig
+            updated=0
+            for mirror in azure.archive.ubuntu.com mirrors.edge.kernel.org archive.ubuntu.com; do
+              echo "Trying Ubuntu mirror: $mirror"
+              sed -E "s#https?://(archive|security)\.ubuntu\.com/ubuntu#http://${mirror}/ubuntu#g" \
+                /etc/apt/sources.list.orig > /etc/apt/sources.list
+              rm -rf /var/lib/apt/lists/*
+              if apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 update && \
+                 apt-cache policy python3 2>/dev/null | grep -qE 'Candidate:\s+\S'; then
+                updated=1
+                break
+              fi
+              sleep 3
+            done
+            [ "$updated" -eq 1 ] || { echo "::error::All amd64 Ubuntu mirrors failed"; exit 1; }
+          else
+            for attempt in 1 2 3; do
+              if apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=15 update && \
+                 apt-cache policy python3 2>/dev/null | grep -qE 'Candidate:\s+\S'; then
+                break
+              fi
+              [ "$attempt" -lt 3 ] || exit 1
+              sleep 5
+            done
+          fi
+          apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=15 install -y --no-install-recommends \
             ca-certificates \
             python3 \
             binutils \
