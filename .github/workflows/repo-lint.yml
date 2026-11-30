@@ -1,0 +1,44 @@
+name: Repo Lint Guardrail
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "configs/**"
+      - "apps/*/installer.sh"
+      - "scripts/lint-repo.py"
+      - "AGENTS.md"
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - "configs/**"
+      - "apps/*/installer.sh"
+      - "scripts/lint-repo.py"
+      - "AGENTS.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Ensure PyYAML is installed
+        run: |
+          set -euo pipefail
+          python3 -c "import yaml" 2>/dev/null || python3 -m pip install --user pyyaml
+
+      - name: Run repository lint self-tests and checks
+        run: |
+          set -euo pipefail
+          python3 scripts/lint-repo.py --self-test
+          python3 scripts/lint-repo.py
