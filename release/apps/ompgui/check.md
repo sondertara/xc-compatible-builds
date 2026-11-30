@@ -1,0 +1,3 @@
+- **双架构 `ubuntu:20.04`（真实 `glibc 2.31`）实测**：分别在原生 `amd64` 与 `arm64` 容器内完成全量 ELF `readelf -V` 阈值扫描（`GLIBC <= 2.31`、`GLIBCXX <= 3.4.28`）。
+- **Sidecar `pi_natives` 解包审计**：在隔离 `HOME` 下执行 `resources/omp --mode rpc --no-session`（发送 `get_state`）触发 zstd 解包，并对落盘 `.node` 文件校验 `GLIBC <= 2.31`。
+- **GUI 启动与安装器闭环冒烟**：通过 `xvfb-run` 验证 `OmpGUI/bin/launcher` 启动流程及 XDG 自解压安装器的安装/卸载闭环。

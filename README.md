@@ -36,7 +36,7 @@
 
 各应用 Release 页面按软件形态提供以下产物（详见对应 Release 说明）：
 
-1. **XDG 用户态安装器（推荐，如 DBX / OmpWeb / ThinkRail）**
+1. **XDG 用户态安装器（推荐，如 DBX / OmpWeb / OmpGUI / ThinkRail）**
    无需 `root` 权限，自动完成应用目录部署、启动器桌面图标（`~/.local/share/applications/*.desktop`）注册及专属 `uninstall` 卸载脚本生成：
    ```bash
    tar -xzf <App>-<version>-linux-<arch>-installer.tar.gz
@@ -51,6 +51,9 @@
    # OmpWeb
    tar -xzf OmpWeb-<version>-linux-<arch>-kylin.tar.gz && ./OmpWeb/bin/ompweb-desktop
 
+   # OmpGUI
+   tar -xzf OmpGUI-<version>-linux-<arch>-kylin.tar.gz && ./OmpGUI/bin/launcher
+
    # ThinkRail
    tar -xzf ThinkRail-<version>-linux-<arch>-kylin.tar.gz && ./ThinkRail/bin/launcher
 
@@ -62,7 +65,7 @@
 
 ---
 
-## 四条兼容适配路线
+## 五条兼容适配路线
 
 并非所有跨平台桌面应用都需要耗时数小时重编整套 WebKitGTK。本仓库按上游架构特征采用最小侵入路径：
 
@@ -72,6 +75,7 @@
 | **Go / Wails v2** | Wails v2 桌面应用 | `ubuntu:20.04` 下清理上游针对 Ubuntu 22.04+ 硬编码的 `webkit2_41` 标签，按 `go.mod` 锁定 Wails CLI 直接链接 WebKitGTK 4.0 原生编译 | [`gonavi.yml`](configs/gonavi.yml) |
 | **Electrobun Wrapper** | 发布预编译产物树的 Electrobun 应用 | `ubuntu:20.04` 下仅针对 WebKitGTK 4.0 + `libsoup-2.4` 重编替换 `libNativeWrapper.so`；转换前端 JSC 2.38 语法并随包附带 `libayatana-appindicator3` | [`thinkrail.yml`](configs/thinkrail.yml) · [`apps/thinkrail`](apps/thinkrail/README.md) |
 | **Tauri 2 / AppImage** | 强耦合 `wry`（需 `webkit2gtk-4.1`）且无独立 Web 后端的应用 | 在 `debian:bullseye`（`glibc 2.31`）定制镜像内预编译 `WebKitGTK 2.44.4` + `libsoup 3.2.3` 并缓存至 GHCR 复用 | [`template.yml`](configs/template.yml) · [`Dockerfile`](docker/tauri2-webkit41.Dockerfile) |
+| **Electron + Bazel Hermetic Natives** | Electron 主体已兼容但内置原生扩展 / Sidecar 在高版本 `glibc` 宿主机编译的桌面应用 | 保留兼容版 Electron（≤ `GLIBC_2.25`），改用上游仓内 Bazel `hermetic_cc_toolchain`（Zig CC，目标 `glibc 2.17`）重编 `.node` 扩展与内置 Sidecar，并配合用户态启动器解决非 root `chrome-sandbox` 问题 | [`ompgui.yml`](configs/ompgui.yml) · [`apps/ompgui`](apps/ompgui/README.md) |
 
 ---
 
@@ -123,6 +127,7 @@
 | `release-index.yml` | 汇总全部 `<id>-v<semver>` Release，自动更新本页版本索引表与 `release/index.json` | 各应用发版后联动调用 / 每日定时 / 手动 |
 | `dbx-compat.yml` | DBX（MyGO Sidecar + 官方静态 `dbx-web-bin` + WebKitGTK 4.0 前端降级与 UI 冒烟）构建发布 | 手动 / Upstream Watch 派发 |
 | `ompweb-compat.yml` | OmpWeb（MyGO Sidecar + 官方 `ompweb` + 内置 `ompweb-omp` + WebKitGTK 4.0 降级与 UI 冒烟）构建发布 | 手动 / Upstream Watch 派发 |
+| `ompgui-compat.yml` | OmpGUI（Electron 36 + Bazel Hermetic `glibc 2.17` `pi_natives` 重编与 Sidecar 解包审计）构建发布 | 手动 / Upstream Watch 派发 |
 | `gonavi-build.yml` | GoNavi（Go / Wails v2 + WebKitGTK 4.0）双架构编译发布 | 手动 / Upstream Watch 派发 |
 | `thinkrail-compat.yml` | ThinkRail（Electrobun `libNativeWrapper.so` WebKitGTK 4.0 重编与前端补丁）打包发布 | 手动 / Upstream Watch 派发 |
 | `app-build.yml` | 通用 Tauri 2 应用构建入口，读取 `configs/<id>.yml` 调用复用工作流 | 手动 / Upstream Watch 派发 |

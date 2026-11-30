@@ -20,3 +20,7 @@ apps:
   - id: ompweb
     config: configs/ompweb.yml
     auto_track: true
+
+  - id: ompgui
+    config: configs/ompgui.yml
+    auto_track: true

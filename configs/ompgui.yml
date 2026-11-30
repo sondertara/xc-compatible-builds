@@ -1,0 +1,19 @@
+app_id: ompgui
+upstream_repo: nornzach/oh-my-pi-gui
+display_name: OmpGUI
+build_type: electron-hermetic-natives
+workflow: ompgui-compat.yml
+container_image: ubuntu:20.04
+container_image_arm64: ubuntu:20.04
+build_deps:
+  - python3
+  - binutils
+  - tar
+  - gzip
+  - libgtk-3-0
+  - libnss3
+  - libasound2
+  - libgbm1
+  - libxss1
+  - xvfb
+artifact_name: OmpGUI-{{version}}-linux-{{arch}}-kylin.tar.gz

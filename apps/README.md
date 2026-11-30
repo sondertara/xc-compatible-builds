@@ -25,3 +25,4 @@ apps/<id>/
 | `ompweb` | `mygo-sidecar` | `ompweb-compat.yml` | [`apps/ompweb/`](ompweb/README.md)：`adapter.go`、`preload.go`、`cmd/ompweb-desktop/`、`assets/`、`installer.sh`、`scripts/` |
 | `gonavi` | `go-wails` | `gonavi-build.yml` | 无额外补丁目录（工作流内清理 `webkit2_41` 标签直编） |
 | `thinkrail` | `prebuilt-wrapper` | `thinkrail-compat.yml` | [`apps/thinkrail/`](thinkrail/README.md)：`electrobun-2.0.5-webkit40.patch`、`patch-web-assets.py`、`third_party/`、`installer.sh` |
+| `ompgui` | `electron-hermetic-natives` | `ompgui-compat.yml` | [`apps/ompgui/`](ompgui/README.md)：`launcher.sh`、`installer.sh`、`scripts/verify-elf-abi.py` |

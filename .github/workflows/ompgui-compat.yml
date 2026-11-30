@@ -1,0 +1,432 @@
+name: OmpGUI Kylin V10 Compatible Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Upstream nornzach/oh-my-pi-gui release tag (empty = latest)"
+        required: false
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      upstream_url: ${{ steps.meta.outputs.upstream_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve upstream release
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          UPSTREAM_REPO="$(python3 -c 'import yaml; print(yaml.safe_load(open("configs/ompgui.yml"))["upstream_repo"])')"
+          if [ -n "$INPUT_VERSION" ]; then
+            TAG="$INPUT_VERSION"
+            RELEASE_JSON="$(gh api "repos/${UPSTREAM_REPO}/releases/tags/${TAG}")"
+          else
+            RELEASE_JSON="$(gh api "repos/${UPSTREAM_REPO}/releases/latest")"
+            TAG="$(printf '%s' "$RELEASE_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
+          fi
+          VERSION="${TAG#v}"
+          RELEASE_TAG="ompgui-v${VERSION}"
+          UPSTREAM_URL="$(printf '%s' "$RELEASE_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["html_url"])')"
+          printf '%s' "$RELEASE_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("body") or "")' > upstream-notes.md
+
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "release_tag=$RELEASE_TAG"
+            echo "upstream_url=$UPSTREAM_URL"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload upstream notes
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-notes
+          path: upstream-notes.md
+          retention-days: 1
+
+  build-core:
+    needs: resolve
+    runs-on: ubuntu-24.04
+    outputs:
+      runtime_summary: ${{ steps.versions.outputs.runtime_summary }}
+    steps:
+      - name: Checkout xc-compatible-builds
+        uses: actions/checkout@v4
+
+      - name: Checkout oh-my-pi-gui and pinned oh-my-pi monorepo
+        id: fetch
+        run: |
+          set -euo pipefail
+          mkdir -p _upstream
+          git clone --depth 1 --branch "${{ needs.resolve.outputs.tag }}" \
+            "https://github.com/nornzach/oh-my-pi-gui.git" _upstream/gui-src
+
+          CORE_REPO="$(python3 -c 'import json; print(json.load(open("_upstream/gui-src/sidecar-source.json"))["repo"])')"
+          CORE_COMMIT="$(python3 -c 'import json; print(json.load(open("_upstream/gui-src/sidecar-source.json"))["commit"])')"
+          echo "Resolved core: ${CORE_REPO}@${CORE_COMMIT}"
+
+          git init _upstream/oh-my-pi
+          git -C _upstream/oh-my-pi fetch --depth 1 "https://github.com/${CORE_REPO}.git" "$CORE_COMMIT"
+          git -C _upstream/oh-my-pi checkout FETCH_HEAD
+
+          rm -rf _upstream/oh-my-pi/packages/gui
+          mv _upstream/gui-src _upstream/oh-my-pi/packages/gui
+
+          BUN_VER="$(python3 -c '
+          import json
+          pkg = json.load(open("_upstream/oh-my-pi/package.json"))
+          pm = pkg.get("packageManager", "")
+          if pm.startswith("bun@"):
+              print(pm.split("@", 1)[1].split("+", 1)[0])
+          else:
+              print("1.2.15")
+          ')"
+          echo "bun_version=$BUN_VER" >> "$GITHUB_OUTPUT"
+          echo "core_commit=$CORE_COMMIT" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.fetch.outputs.bun_version }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Cache Bazel disk cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/omp-bazel-disk
+          key: omp-bazel-disk-${{ runner.os }}-${{ steps.fetch.outputs.core_commit }}
+          restore-keys: |
+            omp-bazel-disk-${{ runner.os }}-
+
+      - name: Ensure Bazelisk is installed
+        run: |
+          set -euo pipefail
+          if ! command -v bazel >/dev/null 2>&1; then
+            curl -fsSL "https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64" -o /tmp/bazel
+            chmod +x /tmp/bazel
+            sudo mv /tmp/bazel /usr/local/bin/bazel
+          fi
+          bazel --version
+
+      - name: Install workspace dependencies
+        run: |
+          set -euo pipefail
+          cd _upstream/oh-my-pi
+          bun install --frozen-lockfile || bun install
+          if [ ! -d packages/gui/node_modules ]; then
+            (cd packages/gui && (bun install --frozen-lockfile || bun install))
+          fi
+
+      - name: Build hermetic GLIBC 2.17 pi_natives via Bazel
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/omp-bazel-disk"
+          cd _upstream/oh-my-pi
+          bun scripts/bazel-natives.ts \
+            linux-x64-modern linux-x64-baseline linux-arm64 \
+            --dest packages/natives/native \
+            -- --disk_cache="$HOME/.cache/omp-bazel-disk"
+
+          ls -la packages/natives/native
+          python3 ../../apps/ompgui/scripts/verify-elf-abi.py \
+            --dir packages/natives/native \
+            --max-glibc 2.31 \
+            --max-glibcxx 3.4.28
+
+      - name: Build Electron bundle and dual-arch unpacked distributions
+        id: versions
+        run: |
+          set -euo pipefail
+          cd _upstream/oh-my-pi/packages/gui
+
+          ELECTRON_VER="$(node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            console.log((pkg.devDependencies?.electron || pkg.dependencies?.electron || "36").replace(/^[^0-9]*/, ""));
+          ')"
+          echo "runtime_summary=Electron ${ELECTRON_VER} + Bazel Hermetic pi_natives (glibc 2.17) + Bun ${{ steps.fetch.outputs.bun_version }}" >> "$GITHUB_OUTPUT"
+
+          resolve_eb() {
+            for p in node_modules/electron-builder/cli.js ../../node_modules/electron-builder/cli.js; do
+              if [ -f "$p" ]; then
+                printf '%s\n' "$p"
+                return 0
+              fi
+            done
+            return 1
+          }
+          EB_CLI="$(resolve_eb)"
+
+          bun run build
+
+          bun scripts/build-bundled-omp.ts --target bun-linux-x64-baseline --out resources/omp
+          bun "$EB_CLI" --config electron-builder.yml --linux dir --x64 --publish never
+
+          bun scripts/build-bundled-omp.ts --target bun-linux-arm64 --out resources/omp
+          bun "$EB_CLI" --config electron-builder.yml --linux dir --arm64 --publish never
+
+          for outdir in dist/linux-unpacked dist/linux-arm64-unpacked; do
+            for icon in resources/icon.png build/icon.png build/icons/512x512.png; do
+              if [ -f "$icon" ] && [ ! -f "$outdir/icon.png" ]; then
+                cp "$icon" "$outdir/icon.png"
+                break
+              fi
+            done
+          done
+
+      - name: Upload linux-unpacked (amd64)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unpacked-amd64
+          path: _upstream/oh-my-pi/packages/gui/dist/linux-unpacked
+          retention-days: 1
+
+      - name: Upload linux-arm64-unpacked (arm64)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unpacked-arm64
+          path: _upstream/oh-my-pi/packages/gui/dist/linux-arm64-unpacked
+          retention-days: 1
+
+  package:
+    needs: [resolve, build-core]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runs_on: ubuntu-22.04
+          - arch: arm64
+            runs_on: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runs_on }}
+    container:
+      image: ubuntu:20.04
+    steps:
+      - name: Install runtime and verification dependencies in Ubuntu 20.04 (glibc 2.31)
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates \
+            python3 \
+            binutils \
+            tar \
+            gzip \
+            libgtk-3-0 \
+            libnss3 \
+            libasound2 \
+            libgbm1 \
+            libxss1 \
+            libxtst6 \
+            xvfb \
+            desktop-file-utils \
+            dbus-x11
+          ldd --version | head -n 1
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download unpacked build for ${{ matrix.arch }}
+        uses: actions/download-artifact@v4
+        with:
+          name: unpacked-${{ matrix.arch }}
+          path: stage/OmpGUI
+
+      - name: Assemble launcher and permissions
+        run: |
+          set -euo pipefail
+          mkdir -p stage/OmpGUI/bin
+          install -m 0755 apps/ompgui/launcher.sh stage/OmpGUI/bin/launcher
+          chmod 0755 stage/OmpGUI/omp-gui stage/OmpGUI/resources/omp
+          [ -f stage/OmpGUI/chrome-sandbox ] && chmod 0755 stage/OmpGUI/chrome-sandbox
+          [ -f stage/OmpGUI/chrome_crashpad_handler ] && chmod 0755 stage/OmpGUI/chrome_crashpad_handler
+
+      - name: Audit ELF symbol versions and live sidecar pi_natives extraction on glibc 2.31
+        run: |
+          set -euo pipefail
+          python3 apps/ompgui/scripts/verify-elf-abi.py \
+            --dir stage/OmpGUI \
+            --check-sidecar \
+            --max-glibc 2.31 \
+            --max-glibcxx 3.4.28
+
+      - name: Verify shared library resolution via ldd
+        run: |
+          set -euo pipefail
+          failed=0
+          for bin in stage/OmpGUI/omp-gui stage/OmpGUI/resources/omp stage/OmpGUI/*.so*; do
+            [ -f "$bin" ] || continue
+            echo "=== ldd $bin ==="
+            out="$(LD_LIBRARY_PATH="stage/OmpGUI" ldd "$bin" 2>&1 || true)"
+            printf '%s\n' "$out"
+            if printf '%s\n' "$out" | grep -q "not found"; then
+              failed=1
+            fi
+          done
+          [ "$failed" -eq 0 ]
+
+      - name: Smoke test Electron GUI launch in Xvfb
+        run: |
+          set -euo pipefail
+          HOME_TMP="$(mktemp -d)"
+          trap 'rm -rf "$HOME_TMP"' EXIT
+          LOG_FILE="$HOME_TMP/xvfb-smoke.log"
+          set +e
+          HOME="$HOME_TMP" XDG_CONFIG_HOME="$HOME_TMP/cfg" XDG_DATA_HOME="$HOME_TMP/data" \
+            xvfb-run -a timeout -k 2 8s ./stage/OmpGUI/bin/launcher >"$LOG_FILE" 2>&1
+          rc=$?
+          set -e
+          cat "$LOG_FILE" || true
+          if grep -Eqi "GLIBC_2\.(3[2-9]|[4-9][0-9])|GLIBCXX_3\.4\.(29|3[0-9])|SUID sandbox binary was found|cannot open shared object file" "$LOG_FILE"; then
+            echo "Detected ABI or sandbox failure during Xvfb launch smoke" >&2
+            exit 1
+          fi
+          # 124 = timeout reached while GUI remained alive; 0 = clean exit
+          if [ "$rc" -ne 124 ] && [ "$rc" -ne 0 ]; then
+            echo "Unexpected GUI launch exit code: $rc" >&2
+            exit "$rc"
+          fi
+
+      - name: Build portable tarball and XDG installer archive
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.resolve.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+          mkdir -p dist
+
+          PORTABLE_TGZ="dist/OmpGUI-${VERSION}-linux-${ARCH}-kylin.tar.gz"
+          tar -C stage -czf "$PORTABLE_TGZ" OmpGUI
+
+          INSTALLER_STAGE="$(mktemp -d)"
+          trap 'rm -rf "$INSTALLER_STAGE"' EXIT
+          cat apps/ompgui/installer.sh "$PORTABLE_TGZ" > "$INSTALLER_STAGE/installer"
+          chmod 0755 "$INSTALLER_STAGE/installer"
+          INSTALLER_TGZ="dist/OmpGUI-${VERSION}-linux-${ARCH}-installer.tar.gz"
+          tar -C "$INSTALLER_STAGE" -czf "$INSTALLER_TGZ" installer
+
+          (cd dist && sha256sum "OmpGUI-${VERSION}-linux-${ARCH}-kylin.tar.gz" "OmpGUI-${VERSION}-linux-${ARCH}-installer.tar.gz" > "SHA256SUMS-${ARCH}.txt")
+          ls -lh dist
+
+      - name: End-to-end installer install and uninstall test
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.resolve.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+          TEST_HOME="$(mktemp -d)"
+          TEST_WORK="$(mktemp -d)"
+          trap 'rm -rf "$TEST_HOME" "$TEST_WORK"' EXIT
+
+          mkdir -p "$TEST_HOME/.omp"
+          printf 'keep-me\n' > "$TEST_HOME/.omp/sentinel.txt"
+
+          tar -C "$TEST_WORK" -xzf "dist/OmpGUI-${VERSION}-linux-${ARCH}-installer.tar.gz"
+          HOME="$TEST_HOME" XDG_DATA_HOME="$TEST_HOME/.local/share" "$TEST_WORK/installer" --quiet --no-launch
+
+          test -x "$TEST_HOME/.local/share/sh.omp.gui/app/bin/launcher"
+          test -x "$TEST_HOME/.local/share/sh.omp.gui/uninstall"
+          test -f "$TEST_HOME/.local/share/applications/OmpGUI.desktop"
+
+          HOME="$TEST_HOME" XDG_DATA_HOME="$TEST_HOME/.local/share" "$TEST_HOME/.local/share/sh.omp.gui/uninstall"
+          test ! -e "$TEST_HOME/.local/share/sh.omp.gui/app"
+          test ! -e "$TEST_HOME/.local/share/applications/OmpGUI.desktop"
+          test -f "$TEST_HOME/.omp/sentinel.txt"
+
+      - name: Upload packaged artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.arch }}
+          path: dist/*
+          retention-days: 1
+
+  release:
+    needs: [resolve, build-core, package]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+
+      - name: Download upstream notes
+        uses: actions/download-artifact@v4
+        with:
+          name: upstream-notes
+          path: .
+
+      - name: Combine checksums and render release notes
+        run: |
+          set -euo pipefail
+          cat dist/SHA256SUMS-*.txt > dist/SHA256SUMS.txt
+          rm -f dist/SHA256SUMS-*.txt
+
+          python3 scripts/render-release-notes.py \
+            --template release/notes-template.md \
+            --out release-notes.md \
+            --assets-dir dist \
+            --upstream-body upstream-notes.md \
+            --app-id ompgui \
+            --display-name OmpGUI \
+            --version "${{ needs.resolve.outputs.version }}" \
+            --upstream-url "${{ needs.resolve.outputs.upstream_url }}" \
+            --upstream-tag "${{ needs.resolve.outputs.tag }}" \
+            --runtime "${{ needs.build-core.outputs.runtime_summary }}" \
+            --install-file release/apps/ompgui/install.md \
+            --diff-file release/apps/ompgui/diff.md \
+            --check-file release/apps/ompgui/check.md \
+            --run-id "${{ github.run_id }}" \
+            --commit "${{ github.sha }}"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RELEASE_TAG="${{ needs.resolve.outputs.release_tag }}"
+          VERSION="${{ needs.resolve.outputs.version }}"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/* --clobber
+            gh release edit "$RELEASE_TAG" \
+              --title "OmpGUI ${VERSION} (Kylin V10 Compatible)" \
+              --notes-file release-notes.md
+          else
+            gh release create "$RELEASE_TAG" dist/* \
+              --title "OmpGUI ${VERSION} (Kylin V10 Compatible)" \
+              --notes-file release-notes.md
+          fi
+
+  index:
+    needs: release
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Trigger release index refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run release-index.yml --ref main
