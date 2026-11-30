@@ -1,0 +1,5 @@
+- 采用 **MyGO Sidecar 轻量桌面壳 + 上游官方 `ompweb`（`GLIBC_2.17`）+ 随包内置 `ompweb-omp` 运行器** 路线，无需重编 `webkit2gtk-4.1` 定制容器，即可在麒麟 V10（`glibc 2.31`、`WebKitGTK 4.0 / 2.38.x`）离线开箱即用。
+- 桌面外壳 `ompweb-desktop` 以纯 Go（`CGO_ENABLED=0`）编译，运行时通过 `purego` 动态加载系统原生 **GTK3 + WebKitGTK 4.0 (`2.38.x`)**，原生继承中文输入法与文件保存对话框；点击关闭按钮最小化到系统托盘，从托盘选择“退出”或收到终止信号时同步回收 `ompweb` 服务端、本地 `ompweb host` 守护进程并清理临时回环链接。
+- 引擎层通过 `webkit_website_data_manager_set_network_proxy_settings` 将固定无端口虚拟源 `http://com-ompweb-desktop.localhost/` 路由至进程内动态端口网关与 `ompweb`：兼顾 **随机空闲端口零冲突**、**跨重启保留原生 `localStorage` / `IndexedDB` 与安全上下文**，以及每次启动随机高熵 `OMP_WEB_PASSWORD_HASH`（`scrypt$15$8$1$...`）握手与 `omp_web_session` Cookie 免密预注入。
+- 随包前端（`libexec/ompweb/dist`）在构建阶段针对 **WebKitGTK 2.38.6 / JavaScriptCore 2.38** 执行确定性降级：将全部 ES2022 `class static { ... }` 块改写为静态字段初始化，将主入口 4 处正则后行断言（`agent://`、`owner/repo#issue`、邮箱自动链接、行内 LaTeX）等价改写为索引/回调保护，为各主题注入 `--omp-compat-*-rgb` 变量并将裸 `color-mix()` 降级为传统语法（保留 `@supports` 渐进增强）。
+- 通过 `PageOptions.PreloadScript` 自动注入 `WebKitGTK 2.38.6` 缺失的 `Element.prototype.checkVisibility`、`URL.canParse`、`Array.prototype.findLast/findLastIndex` 与 ES2023/ES2024 标准垫片。

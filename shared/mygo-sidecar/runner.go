@@ -85,7 +85,11 @@ func Run(ctx context.Context, adapter Adapter, opts Options) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = proc.Stop(5 * time.Second) }()
+	var cleanupOnce sync.Once
+	stopBackend := func() error {
+		return stopBackendAndCleanup(proc, adapter, &cleanupOnce)
+	}
+	defer func() { _ = stopBackend() }()
 
 	backendAddr := fmt.Sprintf("127.0.0.1:%d", port)
 	baseURL := "http://" + backendAddr
@@ -112,7 +116,7 @@ func Run(ctx context.Context, adapter Adapter, opts Options) error {
 		if err := verifySmokeEndpoints(sigCtx, client, baseURL, readyPath, cookies); err != nil {
 			return err
 		}
-		if err := proc.Stop(5 * time.Second); err != nil {
+		if err := stopBackend(); err != nil {
 			return fmt.Errorf("stop backend during smoke test: %w", err)
 		}
 		fmt.Printf("SMOKE_OK url=%s\n", baseURL)
@@ -169,7 +173,7 @@ func Run(ctx context.Context, adapter Adapter, opts Options) error {
 
 	mygo.App.OnQuit(func() {
 		_ = gateway.Close()
-		_ = proc.Stop(5 * time.Second)
+		_ = stopBackend()
 	})
 
 	preload := WebKit238PreloadJS
@@ -504,4 +508,22 @@ func normalizePath(p string) string {
 		return "/" + p
 	}
 	return p
+}
+
+func stopBackendAndCleanup(proc *ManagedProcess, adapter Adapter, cleanupOnce *sync.Once) error {
+	stopErr := proc.Stop(5 * time.Second)
+	if cleanupOnce != nil {
+		cleanupOnce.Do(func() {
+			c, ok := adapter.(CleanupHook)
+			if !ok {
+				return
+			}
+			cleanCtx, cancelClean := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancelClean()
+			if cErr := c.Cleanup(cleanCtx); cErr != nil {
+				fmt.Fprintf(os.Stderr, "warn: adapter cleanup failed: %v\n", cErr)
+			}
+		})
+	}
+	return stopErr
 }

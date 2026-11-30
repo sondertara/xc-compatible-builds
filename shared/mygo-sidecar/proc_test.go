@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -178,5 +180,46 @@ func TestWaitHTTPReady(t *testing.T) {
 	client := NewLoopbackHTTPClient(time.Second)
 	if err := WaitHTTPReady(ctx, client, srv.URL+"/ready", proc); err != nil {
 		t.Fatalf("WaitHTTPReady failed: %v", err)
+	}
+}
+
+type mockCleanupAdapter struct {
+	calls atomic.Int32
+}
+
+func (m *mockCleanupAdapter) Meta() AppMeta { return AppMeta{ID: "mock", Name: "Mock"} }
+func (m *mockCleanupAdapter) Prepare(context.Context, int) (*BackendSpec, error) {
+	return nil, nil
+}
+func (m *mockCleanupAdapter) Authenticate(context.Context, *http.Client, string) ([]AuthCookie, error) {
+	return nil, nil
+}
+func (m *mockCleanupAdapter) Cleanup(ctx context.Context) error {
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		return errors.New("expected cleanup context to have deadline")
+	}
+	m.calls.Add(1)
+	return nil
+}
+
+func TestStopBackendAndCleanupRunsOnce(t *testing.T) {
+	proc, err := StartProcess(context.Background(), &BackendSpec{
+		BinaryPath: "/bin/sh",
+		Args:       []string{"-c", "sleep 30"},
+	})
+	if err != nil {
+		t.Fatalf("StartProcess failed: %v", err)
+	}
+
+	adapter := &mockCleanupAdapter{}
+	var once sync.Once
+	if err := stopBackendAndCleanup(proc, adapter, &once); err != nil {
+		t.Fatalf("first stopBackendAndCleanup failed: %v", err)
+	}
+	if err := stopBackendAndCleanup(proc, adapter, &once); err != nil {
+		t.Fatalf("second stopBackendAndCleanup failed: %v", err)
+	}
+	if got := adapter.calls.Load(); got != 1 {
+		t.Fatalf("expected Cleanup to run once, got %d", got)
 	}
 }

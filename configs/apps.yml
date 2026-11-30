@@ -16,3 +16,7 @@ apps:
   - id: thinkrail
     config: configs/thinkrail.yml
     auto_track: true
+
+  - id: ompweb
+    config: configs/ompweb.yml
+    auto_track: true

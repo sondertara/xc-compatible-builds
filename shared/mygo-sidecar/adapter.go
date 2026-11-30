@@ -68,6 +68,12 @@ type UISmokeValidator interface {
 	ValidateUISmoke(report UISmokeReport) error
 }
 
+// CleanupHook may be implemented by an Adapter to release auxiliary resources
+// or stop detached helper daemons after the main sidecar process exits.
+type CleanupHook interface {
+	Cleanup(ctx context.Context) error
+}
+
 // MergeEnv overrides keys in base with overrides (deduplicating by key name) and removes unsetKeys.
 func MergeEnv(base []string, overrides map[string]string, unsetKeys ...string) []string {
 	unset := make(map[string]struct{}, len(unsetKeys))

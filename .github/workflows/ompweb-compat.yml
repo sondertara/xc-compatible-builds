@@ -1,0 +1,396 @@
+name: OmpWeb Kylin compat (glibc 2.31 / WebKitGTK 4.0)
+
+# OmpWeb is adapted via the MyGO WebKitGTK 4.0 desktop shell + upstream's
+# low-GLIBC Bun-compiled ompweb binary + offline-bundled pinned ompweb-omp
+# runner instead of rebuilding Tauri 2 / webkit2gtk-4.1.
+# Weekly upstream checks are centralized in .github/workflows/upstream-watch.yml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "OmpWeb version (e.g. 0.7.4) or tag (v0.7.4); empty = latest release"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ompweb-kylin-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  resolve:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.version }}"
+          if [ -z "$TAG" ]; then
+            TAG="$(gh api repos/ompweb-dev/ompweb/releases/latest --jq .tag_name)"
+          elif [[ "$TAG" != v* ]]; then
+            TAG="v$TAG"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved $TAG (version $VERSION)"
+
+  build:
+    name: Build (${{ matrix.arch }})
+    needs: resolve
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ubuntu:20.04
+      options: --shm-size=512m
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            goarch: amd64
+            upstream_arch: x64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            goarch: arm64
+            upstream_arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      TAG: ${{ needs.resolve.outputs.tag }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      GOARCH: ${{ matrix.goarch }}
+      UPSTREAM_ARCH: ${{ matrix.upstream_arch }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install build & compat check dependencies (focal)
+        run: |
+          set -euo pipefail
+          apt-get -o Acquire::Retries=3 update -qq
+          apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            ca-certificates curl git file binutils python3 pkg-config \
+            libwebkit2gtk-4.0-dev libgtk-3-dev libayatana-appindicator3-1 \
+            xvfb dbus-x11 xauth fonts-noto-cjk
+
+      - name: Preflight ABI (glibc 2.31, WebKitGTK 4.0 2.38.x)
+        run: |
+          set -euo pipefail
+          getconf GNU_LIBC_VERSION
+          pkg-config --modversion webkit2gtk-4.0
+          pkg-config --modversion gtk+-3.0
+          test "$(getconf GNU_LIBC_VERSION | awk '{print $2}')" = "2.31"
+          WEBKIT="$(pkg-config --modversion webkit2gtk-4.0)"
+          echo "webkit2gtk-4.0: $WEBKIT"
+          case "$WEBKIT" in
+            2.38.*) ;;
+            *) echo "::error::expected WebKitGTK 4.0 2.38.x, got $WEBKIT"; exit 1 ;;
+          esac
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: 'shared/mygo-sidecar/go.mod'
+
+      - name: Run Go unit tests
+        run: |
+          set -euo pipefail
+          (cd shared/mygo-sidecar && go test -count=1 ./...)
+          (cd apps/ompweb && go test -count=1 ./...)
+
+      - name: Build ompweb-desktop (CGO_ENABLED=0)
+        run: |
+          set -euo pipefail
+          mkdir -p OmpWeb/bin OmpWeb/libexec/ompweb OmpWeb/share/icons
+          (cd apps/ompweb && CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" \
+            go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
+            -o "$GITHUB_WORKSPACE/OmpWeb/bin/ompweb-desktop" ./cmd/ompweb-desktop)
+          cp apps/ompweb/assets/icon.png OmpWeb/share/icons/ompweb.png
+          chmod 755 OmpWeb/bin/ompweb-desktop
+          ./OmpWeb/bin/ompweb-desktop --version
+          file OmpWeb/bin/ompweb-desktop
+
+      - name: Download upstream ompweb & fetch pinned ompweb-omp
+        run: |
+          set -euo pipefail
+          ASSET="ompweb-linux-${UPSTREAM_ARCH}.tar.gz"
+          URL="https://github.com/ompweb-dev/ompweb/releases/download/${TAG}/${ASSET}"
+          echo "GET $URL"
+          curl -fL --retry 3 --retry-delay 5 -o ompweb.tar.gz "$URL"
+          UNPACK_DIR="$(mktemp -d "${RUNNER_TEMP}/ompweb-unpack.XXXXXX")"
+          tar -xzf ompweb.tar.gz -C "$UNPACK_DIR"
+          SRC_DIR="$(find "$UNPACK_DIR" -mindepth 1 -maxdepth 2 -type f -name 'ompweb' -exec dirname {} \; | head -n1)"
+          if [ -z "$SRC_DIR" ]; then
+            echo "::error::ompweb binary not found inside $ASSET"
+            find "$UNPACK_DIR" -maxdepth 3
+            exit 1
+          fi
+          cp -a "$SRC_DIR"/. OmpWeb/libexec/ompweb/
+          chmod 755 OmpWeb/libexec/ompweb/ompweb
+          rm -rf "$UNPACK_DIR" ompweb.tar.gz
+          test -f OmpWeb/libexec/ompweb/dist/index.html
+
+          FETCH_HOME="$RUNNER_TEMP/ompweb-fetch-home"
+          rm -rf "$FETCH_HOME"
+          mkdir -p "$FETCH_HOME"
+          HOME="$FETCH_HOME" PI_CODING_AGENT_DIR="$FETCH_HOME/.omp/agent" \
+            ./OmpWeb/libexec/ompweb/ompweb fetch-omp
+          rm -rf "$FETCH_HOME"
+          test -x OmpWeb/libexec/ompweb/ompweb-omp
+          chmod 755 OmpWeb/libexec/ompweb/ompweb-omp
+          file OmpWeb/libexec/ompweb/ompweb OmpWeb/libexec/ompweb/ompweb-omp
+
+      - name: Patch Web frontend (WebKitGTK 2.38 compat)
+        run: |
+          set -euo pipefail
+          python3 apps/ompweb/scripts/patch-web-assets.py --self-test
+          python3 apps/ompweb/scripts/patch-web-assets.py ./OmpWeb/libexec/ompweb/dist
+
+      - name: Verify binary ABI & live smoke test & JS/CSS compat
+        run: |
+          set -euo pipefail
+          for bin in \
+            OmpWeb/bin/ompweb-desktop \
+            OmpWeb/libexec/ompweb/ompweb \
+            OmpWeb/libexec/ompweb/ompweb-omp; do
+            MAX_GLIBC="$(readelf -V "$bin" 2>/dev/null | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1 || true)"
+            echo "$bin max GLIBC symbol: ${MAX_GLIBC:-none (static)}"
+            if [ -n "$MAX_GLIBC" ] && [ "$(printf '%s\n%s\n' GLIBC_2.31 "$MAX_GLIBC" | sort -V | tail -1)" != "GLIBC_2.31" ]; then
+              echo "::error::$bin requires $MAX_GLIBC > GLIBC_2.31"
+              exit 1
+            fi
+            MAX_GLIBCXX="$(readelf -V "$bin" 2>/dev/null | grep -oE 'GLIBCXX_[0-9.]+' | sort -V | tail -1 || true)"
+            echo "$bin max GLIBCXX symbol: ${MAX_GLIBCXX:-none}"
+            if [ -n "$MAX_GLIBCXX" ] && [ "$(printf '%s\n%s\n' GLIBCXX_3.4.28 "$MAX_GLIBCXX" | sort -V | tail -1)" != "GLIBCXX_3.4.28" ]; then
+              echo "::error::$bin requires $MAX_GLIBCXX > GLIBCXX_3.4.28"
+              exit 1
+            fi
+          done
+
+          ./OmpWeb/libexec/ompweb/ompweb-omp --version
+          ./OmpWeb/libexec/ompweb/ompweb-omp --runner-info
+
+          python3 apps/ompweb/scripts/verify-web-compat.py --self-test
+          python3 apps/ompweb/scripts/verify-web-compat.py --dir ./OmpWeb/libexec/ompweb/dist --strict-css
+
+          SMOKE_HOME="$RUNNER_TEMP/ompweb-smoke-home"
+          rm -rf "$SMOKE_HOME"
+          mkdir -p "$SMOKE_HOME/.local/share" "$SMOKE_HOME/.config" "$SMOKE_HOME/run"
+          chmod 700 "$SMOKE_HOME/run"
+          HOME="$SMOKE_HOME" \
+          XDG_DATA_HOME="$SMOKE_HOME/.local/share" \
+          XDG_CONFIG_HOME="$SMOKE_HOME/.config" \
+          XDG_RUNTIME_DIR="$SMOKE_HOME/run" \
+          PI_CODING_AGENT_DIR="$SMOKE_HOME/.omp/agent" \
+            ./OmpWeb/bin/ompweb-desktop -smoke-test
+
+          if HOME="$SMOKE_HOME" \
+             XDG_RUNTIME_DIR="$SMOKE_HOME/run" \
+             PI_CODING_AGENT_DIR="$SMOKE_HOME/.omp/agent" \
+             ./OmpWeb/libexec/ompweb/ompweb host status >/dev/null 2>&1; then
+            echo "::error::ompweb host daemon remained running after ompweb-desktop exited"
+            exit 1
+          fi
+          rm -rf "$SMOKE_HOME"
+
+      - name: Run WebKitGTK 4.0 (2.38.x) Xvfb UI render & screenshot smoke
+        run: |
+          set -euo pipefail
+          UI_SMOKE_OUT="$GITHUB_WORKSPACE/ui-smoke-${ARCH}"
+          SMOKE_HOME="$RUNNER_TEMP/ompweb-ui-smoke-home"
+          rm -rf "$UI_SMOKE_OUT" "$SMOKE_HOME"
+          mkdir -p "$UI_SMOKE_OUT" "$SMOKE_HOME/.local/share" "$SMOKE_HOME/.config" "$SMOKE_HOME/run"
+          chmod 700 "$SMOKE_HOME/run"
+          HOME="$SMOKE_HOME" \
+          XDG_DATA_HOME="$SMOKE_HOME/.local/share" \
+          XDG_CONFIG_HOME="$SMOKE_HOME/.config" \
+          XDG_RUNTIME_DIR="$SMOKE_HOME/run" \
+          PI_CODING_AGENT_DIR="$SMOKE_HOME/.omp/agent" \
+          GDK_BACKEND=x11 \
+          WAYLAND_DISPLAY="" \
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+          WEBKIT_DISABLE_COMPOSITING_MODE=1 \
+          WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+            xvfb-run -a -s "-screen 0 1440x900x24" \
+            dbus-run-session -- \
+            ./OmpWeb/bin/ompweb-desktop -ui-smoke "$UI_SMOKE_OUT"
+          cat "$UI_SMOKE_OUT/ui-smoke-report.json"
+          ls -lh "$UI_SMOKE_OUT"
+          rm -rf "$SMOKE_HOME"
+
+      - name: Upload WebKitGTK 4.0 UI smoke screenshot & report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ompweb-webkit40-ui-smoke-${{ env.VERSION }}-${{ matrix.arch }}
+          path: ui-smoke-${{ matrix.arch }}/*
+          if-no-files-found: warn
+
+      - name: Package & test installer
+        run: |
+          set -euo pipefail
+          mkdir -p dist installer-stage
+
+          cat > README-KYLIN.txt <<EOF
+          OmpWeb ${VERSION} for Kylin V10 / glibc 2.31 / WebKitGTK 4.0 (2.38.x)
+          =====================================================================
+          This build wraps upstream ompweb (${TAG}) and its pinned ompweb-omp
+          agent runner inside a pure-Go (CGO_ENABLED=0) MyGO desktop shell that
+          dlopens the host system's GTK3 and libwebkit2gtk-4.0.so.37 at runtime.
+
+          Install (single command, XDG standard layout):
+              tar -xzf OmpWeb-${VERSION}-linux-${ARCH}-installer.tar.gz
+              ./installer
+
+          The installer writes:
+              ~/.local/share/com.ompweb.desktop/app/bin/ompweb-desktop
+              ~/.local/share/com.ompweb.desktop/app/libexec/ompweb/ompweb
+              ~/.local/share/com.ompweb.desktop/app/libexec/ompweb/ompweb-omp
+              ~/.local/share/com.ompweb.desktop/app/libexec/ompweb/dist/
+              ~/.local/share/applications/OmpWeb.desktop
+              ~/.local/share/com.ompweb.desktop/uninstall
+
+          Portable alternative (no desktop entry):
+              tar -xzf OmpWeb-${VERSION}-linux-${ARCH}-kylin.tar.gz
+              ./OmpWeb/bin/ompweb-desktop
+
+          Requirements:
+              glibc >= 2.31
+              libwebkit2gtk-4.0-37 (2.38.x), libgtk-3-0
+
+          Notes:
+              - User agent configuration, auth, and sessions are shared with
+                ~/.omp so CLI and GUI interoperate seamlessly, while WebKit
+                storage persists under http://com-ompweb-desktop.localhost/.
+              - Clicking the close button minimizes to the system tray; choosing
+                Quit from the tray stops both ompweb and the local ompweb host
+                daemon cleanly.
+              - This is an unofficial compatibility build. Upstream support does
+                not cover third-party desktop wrappers.
+          EOF
+
+          tar -czf "dist/OmpWeb-${VERSION}-linux-${ARCH}-kylin.tar.gz" \
+            OmpWeb README-KYLIN.txt
+
+          cp apps/ompweb/installer.sh installer-stage/installer
+          cat "dist/OmpWeb-${VERSION}-linux-${ARCH}-kylin.tar.gz" >> installer-stage/installer
+          chmod 755 installer-stage/installer
+          cp README-KYLIN.txt installer-stage/README-KYLIN.txt
+          tar -czf "dist/OmpWeb-${VERSION}-linux-${ARCH}-installer.tar.gz" \
+            -C installer-stage installer README-KYLIN.txt
+
+          INSTALL_HOME="$RUNNER_TEMP/ompweb-install"
+          rm -rf "$INSTALL_HOME"
+          mkdir -p "$INSTALL_HOME/.local/share" "$INSTALL_HOME/run"
+          chmod 700 "$INSTALL_HOME/run"
+          HOME="$INSTALL_HOME" XDG_DATA_HOME="$INSTALL_HOME/.local/share" \
+            ./installer-stage/installer --quiet --no-launch
+          INSTALLED="$INSTALL_HOME/.local/share/com.ompweb.desktop/app"
+          test -x "$INSTALLED/bin/ompweb-desktop"
+          test -x "$INSTALLED/libexec/ompweb/ompweb"
+          test -x "$INSTALLED/libexec/ompweb/ompweb-omp"
+          test -f "$INSTALLED/libexec/ompweb/dist/index.html"
+          test -f "$INSTALL_HOME/.local/share/applications/OmpWeb.desktop"
+          HOME="$INSTALL_HOME" XDG_DATA_HOME="$INSTALL_HOME/.local/share" \
+            XDG_RUNTIME_DIR="$INSTALL_HOME/run" PI_CODING_AGENT_DIR="$INSTALL_HOME/.omp/agent" \
+            "$INSTALLED/bin/ompweb-desktop" -smoke-test
+          HOME="$INSTALL_HOME" XDG_DATA_HOME="$INSTALL_HOME/.local/share" \
+            ./installer-stage/installer --uninstall --quiet
+          test ! -e "$INSTALLED"
+          test ! -e "$INSTALL_HOME/.local/share/com.ompweb.desktop/uninstall"
+          test ! -e "$INSTALL_HOME/.local/share/applications/OmpWeb.desktop"
+          rm -rf "$INSTALL_HOME"
+
+          (cd dist && sha256sum OmpWeb-*.tar.gz > "SHA256SUMS-${ARCH}.txt")
+          ls -lh dist installer-stage
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ompweb-kylin-${{ env.VERSION }}-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [resolve, build]
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: ompweb-kylin-${{ needs.resolve.outputs.version }}-*
+          path: dist
+          merge-multiple: true
+
+      - name: Fetch upstream release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh api "repos/ompweb-dev/ompweb/releases/tags/${UPSTREAM_TAG}" --jq .body > upstream-notes.md \
+            || echo '_上游未发布 Release Notes。_' > upstream-notes.md
+
+      - name: Render release notes
+        run: |
+          set -euo pipefail
+          python3 scripts/render-release-notes.py \
+            --template release/notes-template.md \
+            --out release-notes.md \
+            --assets-dir dist \
+            --upstream-body upstream-notes.md \
+            --app-id ompweb \
+            --display-name OmpWeb \
+            --version "${{ needs.resolve.outputs.version }}" \
+            --upstream-url "https://github.com/ompweb-dev/ompweb/releases/tag/${{ needs.resolve.outputs.tag }}" \
+            --upstream-tag "${{ needs.resolve.outputs.tag }}" \
+            --runtime "libwebkit2gtk-4.0-37 (2.38.x), GTK3, libsoup2.4" \
+            --install-file release/apps/ompweb/install.md \
+            --diff-file release/apps/ompweb/diff.md \
+            --check-file release/apps/ompweb/check.md \
+            --run-id "$GITHUB_RUN_ID" \
+            --commit "$GITHUB_SHA"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          REL="ompweb-${TAG}"
+          TITLE="OmpWeb ${VERSION} (Kylin V10 / glibc 2.31)"
+          if gh release view "$REL" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release edit "$REL" --repo "$GH_REPO" \
+              --title "$TITLE" --notes-file release-notes.md --latest=false
+          else
+            gh release create "$REL" --repo "$GH_REPO" \
+              --title "$TITLE" --notes-file release-notes.md --latest=false
+          fi
+          gh release upload "$REL" dist/* --clobber --repo "$GH_REPO"
+
+  index:
+    needs: [release]
+    if: needs.release.result == 'success'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-index.yml

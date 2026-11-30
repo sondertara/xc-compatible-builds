@@ -22,5 +22,6 @@ apps/<id>/
 | 应用 ID | 构建类型 (`build_type`) | 入口工作流 | 专属资产目录内容 |
 |---------|-------------------------|------------|------------------|
 | `dbx` | `mygo-sidecar` | `dbx-compat.yml` | [`apps/dbx/`](dbx/README.md)：`adapter.go`、`cmd/dbx-desktop/`、`assets/`、`installer.sh`、`scripts/` |
+| `ompweb` | `mygo-sidecar` | `ompweb-compat.yml` | [`apps/ompweb/`](ompweb/README.md)：`adapter.go`、`preload.go`、`cmd/ompweb-desktop/`、`assets/`、`installer.sh`、`scripts/` |
 | `gonavi` | `go-wails` | `gonavi-build.yml` | 无额外补丁目录（工作流内清理 `webkit2_41` 标签直编） |
 | `thinkrail` | `prebuilt-wrapper` | `thinkrail-compat.yml` | [`apps/thinkrail/`](thinkrail/README.md)：`electrobun-2.0.5-webkit40.patch`、`patch-web-assets.py`、`third_party/`、`installer.sh` |

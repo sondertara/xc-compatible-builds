@@ -1,0 +1,16 @@
+# OmpWeb is adapted via the MyGO WebKitGTK 4.0 desktop shell + upstream's
+# low-GLIBC (GLIBC_2.17) Bun-compiled ompweb server + offline-bundled pinned
+# ompweb-omp runner, built by .github/workflows/ompweb-compat.yml.
+app_id: ompweb
+upstream_repo: ompweb-dev/ompweb
+display_name: OmpWeb
+build_type: mygo-sidecar
+workflow: ompweb-compat.yml
+
+container_image: "ubuntu:20.04"
+container_image_arm64: ""
+
+build_deps: >
+  libwebkit2gtk-4.0-dev libgtk-3-dev pkg-config binutils file python3
+
+artifact_name: "OmpWeb-{version}-linux-{arch}-installer.tar.gz"
