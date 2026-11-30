@@ -29,7 +29,7 @@ jobs:
       upstream_url: ${{ steps.meta.outputs.upstream_url }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Resolve upstream release
         id: meta
@@ -59,7 +59,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Upload upstream notes
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: upstream-notes
           path: upstream-notes.md
@@ -72,7 +72,7 @@ jobs:
       runtime_summary: ${{ steps.versions.outputs.runtime_summary }}
     steps:
       - name: Checkout xc-compatible-builds
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Checkout oh-my-pi-gui and pinned oh-my-pi monorepo
         id: fetch
@@ -111,12 +111,12 @@ jobs:
           bun-version: ${{ steps.fetch.outputs.bun_version }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "22"
 
       - name: Cache Bazel disk cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.cache/omp-bazel-disk
           key: omp-bazel-disk-${{ runner.os }}-${{ steps.fetch.outputs.core_commit }}
@@ -201,14 +201,14 @@ jobs:
           done
 
       - name: Upload linux-unpacked (amd64)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: unpacked-amd64
           path: _upstream/oh-my-pi/packages/gui/dist/linux-unpacked
           retention-days: 1
 
       - name: Upload linux-arm64-unpacked (arm64)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: unpacked-arm64
           path: _upstream/oh-my-pi/packages/gui/dist/linux-arm64-unpacked
@@ -264,10 +264,10 @@ jobs:
           ldd --version | head -n 1
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download unpacked build for ${{ matrix.arch }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: unpacked-${{ matrix.arch }}
           path: stage/OmpGUI
@@ -372,7 +372,7 @@ jobs:
           test -f "$TEST_HOME/.omp/sentinel.txt"
 
       - name: Upload packaged artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: dist-${{ matrix.arch }}
           path: dist/*
@@ -383,17 +383,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: dist-*
           merge-multiple: true
           path: dist
 
       - name: Download upstream notes
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: upstream-notes
           path: .
