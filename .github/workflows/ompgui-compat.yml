@@ -15,6 +15,10 @@ concurrency:
 permissions:
   contents: write
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   resolve:
     runs-on: ubuntu-24.04
@@ -165,7 +169,8 @@ jobs:
             const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
             console.log((pkg.devDependencies?.electron || pkg.dependencies?.electron || "36").replace(/^[^0-9]*/, ""));
           ')"
-          echo "runtime_summary=Electron ${ELECTRON_VER} + Bazel Hermetic pi_natives (glibc 2.17) + Bun ${{ steps.fetch.outputs.bun_version }}" >> "$GITHUB_OUTPUT"
+          BUN_ACTUAL="$(bun --version)"
+          echo "runtime_summary=Electron ${ELECTRON_VER} + Bazel Hermetic pi_natives (glibc 2.17) + Bun ${BUN_ACTUAL}" >> "$GITHUB_OUTPUT"
 
           resolve_eb() {
             for p in node_modules/electron-builder/cli.js ../../node_modules/electron-builder/cli.js; do
@@ -241,8 +246,21 @@ jobs:
             libxss1 \
             libxtst6 \
             xvfb \
+            xauth \
             desktop-file-utils \
-            dbus-x11
+            dbus-x11 \
+            libcups2 \
+            libdrm2 \
+            libatk1.0-0 \
+            libatk-bridge2.0-0 \
+            libatspi2.0-0 \
+            libxkbcommon0 \
+            libxcomposite1 \
+            libxdamage1 \
+            libxfixes3 \
+            libxrandr2 \
+            libxshmfence1 \
+            libnspr4
           ldd --version | head -n 1
 
       - name: Checkout repository
@@ -295,7 +313,7 @@ jobs:
           LOG_FILE="$HOME_TMP/xvfb-smoke.log"
           set +e
           HOME="$HOME_TMP" XDG_CONFIG_HOME="$HOME_TMP/cfg" XDG_DATA_HOME="$HOME_TMP/data" \
-            xvfb-run -a timeout -k 2 8s ./stage/OmpGUI/bin/launcher >"$LOG_FILE" 2>&1
+            xvfb-run -a timeout -k 2 8s ./stage/OmpGUI/bin/launcher --disable-gpu --disable-dev-shm-usage >"$LOG_FILE" 2>&1
           rc=$?
           set -e
           cat "$LOG_FILE" || true
@@ -406,27 +424,24 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           RELEASE_TAG="${{ needs.resolve.outputs.release_tag }}"
           VERSION="${{ needs.resolve.outputs.version }}"
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" dist/* --clobber
-            gh release edit "$RELEASE_TAG" \
-              --title "OmpGUI ${VERSION} (Kylin V10 Compatible)" \
-              --notes-file release-notes.md
+          TITLE="OmpGUI ${VERSION} (Kylin V10 Compatible)"
+          if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" --repo "$GH_REPO" \
+              --title "$TITLE" --notes-file release-notes.md --latest=false
           else
-            gh release create "$RELEASE_TAG" dist/* \
-              --title "OmpGUI ${VERSION} (Kylin V10 Compatible)" \
-              --notes-file release-notes.md
+            gh release create "$RELEASE_TAG" --repo "$GH_REPO" \
+              --title "$TITLE" --notes-file release-notes.md --latest=false
           fi
+          gh release upload "$RELEASE_TAG" dist/* --clobber --repo "$GH_REPO"
 
   index:
-    needs: release
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Trigger release index refresh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run release-index.yml --ref main
+    needs: [release]
+    if: needs.release.result == 'success'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-index.yml
