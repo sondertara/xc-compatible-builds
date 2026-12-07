@@ -1,3 +1,3 @@
-- **Hermetic Bazel 重编 `pi_natives`**：对齐上游 `sidecar-source.json` 锁定的 `nornzach/oh-my-pi` 提交，使用仓内 Bazel `hermetic_cc_toolchain`（Zig CC，目标 `glibc 2.17`）构建 `linux-x64-modern`、`linux-x64-baseline`、`linux-arm64` 原生扩展，消除官方包对 `GLIBC_2.32`–`GLIBC_2.39` 的高版本依赖。
+- **Hermetic Bazel 重编 `pi_natives`**：对齐上游 `sidecar-source.json` 锁定的 `nornzach/oh-my-pi` 提交，使用仓内 Bazel `hermetic_cc_toolchain`（Zig CC，目标 `glibc 2.17`）构建 `linux-x64`、`linux-arm64` 原生扩展，消除官方包对 `GLIBC_2.32`–`GLIBC_2.39` 的高版本依赖。
 - **重编 `resources/omp` 与 Electron 目录包**：按架构重打 `bun-linux-x64-baseline` / `bun-linux-arm64` sidecar，并保留 Electron `36.9.5`（主二进制 `GLIBC <= 2.25`）。
 - **用户态沙箱启动器**：新增 `bin/launcher`，在非 root SUID 的用户态目录运行时自动附加 `--no-sandbox`（可由 `OMP_GUI_FORCE_SANDBOX=1` 覆盖）。

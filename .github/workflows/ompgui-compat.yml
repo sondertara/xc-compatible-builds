@@ -141,7 +141,7 @@ jobs:
           mkdir -p "$HOME/.cache/omp-bazel-disk"
           cd _upstream/oh-my-pi
           bun scripts/bazel-natives.ts \
-            linux-x64-modern linux-x64-baseline linux-arm64 \
+            linux-x64 linux-arm64 \
             --dest packages/natives/native \
             -- --disk_cache="$HOME/.cache/omp-bazel-disk"
 
