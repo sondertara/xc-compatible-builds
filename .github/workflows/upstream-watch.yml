@@ -13,7 +13,7 @@ name: Upstream Watch — scheduled compatible builds
 # different (Tauri/AppImage, Wails/Go, Electrobun/prebuilt wrapper).
 #
 # A push only performs a dry run: the discovery result is published, but no
-# build is dispatched. Real builds are dispatched by the weekly schedule or by
+# build is dispatched. Real builds are dispatched by the daily schedule or by
 # a manual workflow_dispatch.
 
 on:
@@ -35,7 +35,7 @@ on:
         default: false
         type: boolean
   schedule:
-    - cron: "0 2 * * 1"  # 每周一 02:00 UTC
+    - cron: "37 1 * * *"  # 每天 01:37 UTC（北京时间 09:37，避开整点拥堵）
   push:
     branches: [main, thinkrail-kylin]
     paths:

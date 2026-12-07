@@ -18,7 +18,7 @@ on:
     types: [completed]
   workflow_dispatch:
   schedule:
-    - cron: "0 4 * * *"
+    - cron: "23 4 * * *"  # 每天 04:23 UTC（避开整点拥堵）
   release:
     types: [published, edited, deleted]
 

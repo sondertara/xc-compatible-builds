@@ -3,7 +3,7 @@ name: DBX Kylin compat (glibc 2.31 / WebKitGTK 4.0)
 # DBX is adapted via the MyGO WebKitGTK 4.0 desktop shell + upstream's
 # official fully-static musl dbx-web-bin sidecar instead of rebuilding Tauri 2
 # against webkit2gtk-4.1 in a 3-hour custom image.
-# Weekly upstream checks are centralized in .github/workflows/upstream-watch.yml.
+# Scheduled upstream checks are centralized in .github/workflows/upstream-watch.yml.
 
 on:
   workflow_dispatch:
@@ -82,6 +82,7 @@ jobs:
           name: dbx-web-dist-${{ needs.resolve.outputs.version }}
           path: dbx-web-dist.tar.gz
           if-no-files-found: error
+          retention-days: 3
 
   build:
     name: Build (${{ matrix.arch }})
@@ -253,6 +254,7 @@ jobs:
           name: dbx-webkit40-ui-smoke-${{ env.VERSION }}-${{ matrix.arch }}
           path: ui-smoke-${{ matrix.arch }}/*
           if-no-files-found: warn
+          retention-days: 3
 
       - name: Package & test installer
         run: |
@@ -333,6 +335,7 @@ jobs:
           name: dbx-kylin-${{ env.VERSION }}-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+          retention-days: 3
 
   release:
     needs: [resolve, build]

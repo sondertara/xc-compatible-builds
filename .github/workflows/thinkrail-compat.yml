@@ -3,7 +3,7 @@ name: ThinkRail Kylin compat (glibc 2.31 / WebKitGTK 4.0)
 # ThinkRail is an Electrobun app, so it cannot use reusable-appimage.yml
 # (that workflow is Tauri/AppImage-only and requires WebKitGTK 4.1 >= 2.40).
 # This is the ThinkRail counterpart of gonavi-build.yml.
-# Weekly upstream checks are centralized in .github/workflows/upstream-watch.yml.
+# Scheduled upstream checks are centralized in .github/workflows/upstream-watch.yml.
 
 on:
   workflow_dispatch:
@@ -449,6 +449,7 @@ jobs:
           name: thinkrail-kylin-${{ env.VERSION }}-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+          retention-days: 3
 
   release:
     needs: [resolve, build]

@@ -225,7 +225,7 @@ jobs:
             GoNavi-*.tar.gz
             GoNavi-*.tar.gz.sha256
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
   release:
     name: Publish Release

@@ -3,7 +3,7 @@ name: OmpWeb Kylin compat (glibc 2.31 / WebKitGTK 4.0)
 # OmpWeb is adapted via the MyGO WebKitGTK 4.0 desktop shell + upstream's
 # low-GLIBC Bun-compiled ompweb binary + offline-bundled pinned ompweb-omp
 # runner instead of rebuilding Tauri 2 / webkit2gtk-4.1.
-# Weekly upstream checks are centralized in .github/workflows/upstream-watch.yml.
+# Scheduled upstream checks are centralized in .github/workflows/upstream-watch.yml.
 
 on:
   workflow_dispatch:
@@ -240,6 +240,7 @@ jobs:
           name: ompweb-webkit40-ui-smoke-${{ env.VERSION }}-${{ matrix.arch }}
           path: ui-smoke-${{ matrix.arch }}/*
           if-no-files-found: warn
+          retention-days: 3
 
       - name: Package & test installer
         run: |
@@ -324,6 +325,7 @@ jobs:
           name: ompweb-kylin-${{ env.VERSION }}-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+          retention-days: 3
 
   release:
     needs: [resolve, build]

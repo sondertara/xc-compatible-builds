@@ -67,7 +67,7 @@ jobs:
         with:
           name: upstream-notes
           path: upstream-notes.md
-          retention-days: 1
+          retention-days: 3
 
   build-core:
     needs: resolve
@@ -198,14 +198,14 @@ jobs:
         with:
           name: unpacked-amd64
           path: _upstream/oh-my-pi/packages/gui/dist/linux-unpacked
-          retention-days: 1
+          retention-days: 3
 
       - name: Upload linux-arm64-unpacked (arm64)
         uses: actions/upload-artifact@v6
         with:
           name: unpacked-arm64
           path: _upstream/oh-my-pi/packages/gui/dist/linux-arm64-unpacked
-          retention-days: 1
+          retention-days: 3
 
   package:
     needs: [resolve, build-core]
@@ -329,19 +329,23 @@ jobs:
           HOME_TMP="$(mktemp -d)"
           trap 'rm -rf "$HOME_TMP"' EXIT
           LOG_FILE="$HOME_TMP/xvfb-smoke.log"
+          SMOKE_SECONDS=8
+          SECONDS=0
           set +e
           HOME="$HOME_TMP" XDG_CONFIG_HOME="$HOME_TMP/cfg" XDG_DATA_HOME="$HOME_TMP/data" \
-            xvfb-run -a timeout -k 2 8s ./stage/OmpGUI/bin/launcher --disable-gpu --disable-dev-shm-usage >"$LOG_FILE" 2>&1
+            xvfb-run -a timeout -k 5 "${SMOKE_SECONDS}s" ./stage/OmpGUI/bin/launcher --disable-gpu --disable-dev-shm-usage >"$LOG_FILE" 2>&1
           rc=$?
+          elapsed="$SECONDS"
           set -e
           cat "$LOG_FILE" || true
           if grep -Eqi "GLIBC_2\.(3[2-9]|[4-9][0-9])|GLIBCXX_3\.4\.(29|3[0-9])|SUID sandbox binary was found|cannot open shared object file" "$LOG_FILE"; then
             echo "Detected ABI or sandbox failure during Xvfb launch smoke" >&2
             exit 1
           fi
-          # 124 = timeout reached while GUI remained alive; 0 = clean exit
-          if [ "$rc" -ne 124 ] && [ "$rc" -ne 0 ]; then
-            echo "Unexpected GUI launch exit code: $rc" >&2
+          # 124 = timeout reached and exited on SIGTERM; 0 = clean exit;
+          # 137 after >= SMOKE_SECONDS = GUI stayed alive through timeout and hit timeout's -k SIGKILL during teardown.
+          if [ "$rc" -ne 124 ] && [ "$rc" -ne 0 ] && ! { [ "$rc" -eq 137 ] && [ "$elapsed" -ge "$SMOKE_SECONDS" ]; }; then
+            echo "Unexpected GUI launch exit code: $rc (elapsed: ${elapsed}s)" >&2
             exit "$rc"
           fi
 
@@ -394,7 +398,7 @@ jobs:
         with:
           name: dist-${{ matrix.arch }}
           path: dist/*
-          retention-days: 1
+          retention-days: 3
 
   release:
     needs: [resolve, build-core, package]
