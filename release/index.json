@@ -1,12 +1,18 @@
 {
   "schema": 1,
   "repository": "sondertara/xc-compatible-builds",
-  "latest_release_at": "2026-12-01T01:07:11Z",
+  "latest_release_at": "2026-12-07T10:23:57Z",
   "apps": [
     {
       "id": "dbx",
       "display_name": "DBX",
       "versions": [
+        {
+          "version": "0.6.77",
+          "tag": "dbx-v0.6.77",
+          "published_at": "2026-12-07T09:48:52Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.77"
+        },
         {
           "version": "0.6.76",
           "tag": "dbx-v0.6.76",
@@ -27,15 +33,15 @@
         }
       ],
       "latest": {
-        "version": "0.6.76",
-        "tag": "dbx-v0.6.76",
-        "published_at": "2026-11-30T11:24:12Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.76",
+        "version": "0.6.77",
+        "tag": "dbx-v0.6.77",
+        "published_at": "2026-12-07T09:48:52Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.77",
         "assets": [
-          "DBX-0.6.76-linux-aarch64-installer.tar.gz",
-          "DBX-0.6.76-linux-aarch64-kylin.tar.gz",
-          "DBX-0.6.76-linux-amd64-installer.tar.gz",
-          "DBX-0.6.76-linux-amd64-kylin.tar.gz",
+          "DBX-0.6.77-linux-aarch64-installer.tar.gz",
+          "DBX-0.6.77-linux-aarch64-kylin.tar.gz",
+          "DBX-0.6.77-linux-amd64-installer.tar.gz",
+          "DBX-0.6.77-linux-amd64-kylin.tar.gz",
           "SHA256SUMS-aarch64.txt",
           "SHA256SUMS-amd64.txt"
         ]
@@ -45,6 +51,12 @@
       "id": "gonavi",
       "display_name": "GoNavi",
       "versions": [
+        {
+          "version": "1.2.6",
+          "tag": "gonavi-v1.2.6",
+          "published_at": "2026-12-07T09:54:41Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/gonavi-v1.2.6"
+        },
         {
           "version": "1.2.4",
           "tag": "gonavi-v1.2.4",
@@ -71,15 +83,15 @@
         }
       ],
       "latest": {
-        "version": "1.2.4",
-        "tag": "gonavi-v1.2.4",
-        "published_at": "2026-11-30T11:34:59Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/gonavi-v1.2.4",
+        "version": "1.2.6",
+        "tag": "gonavi-v1.2.6",
+        "published_at": "2026-12-07T09:54:41Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/gonavi-v1.2.6",
         "assets": [
-          "GoNavi-1.2.4-Linux-Amd64.tar.gz",
-          "GoNavi-1.2.4-Linux-Amd64.tar.gz.sha256",
-          "GoNavi-1.2.4-Linux-Arm64.tar.gz",
-          "GoNavi-1.2.4-Linux-Arm64.tar.gz.sha256"
+          "GoNavi-1.2.6-Linux-Amd64.tar.gz",
+          "GoNavi-1.2.6-Linux-Amd64.tar.gz.sha256",
+          "GoNavi-1.2.6-Linux-Arm64.tar.gz",
+          "GoNavi-1.2.6-Linux-Arm64.tar.gz.sha256"
         ]
       }
     },
@@ -146,6 +158,12 @@
       "display_name": "OmpGUI",
       "versions": [
         {
+          "version": "1.4.1",
+          "tag": "ompgui-v1.4.1",
+          "published_at": "2026-12-07T10:23:57Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.4.1"
+        },
+        {
           "version": "1.2.1",
           "tag": "ompgui-v1.2.1",
           "published_at": "2026-12-01T01:07:11Z",
@@ -159,15 +177,15 @@
         }
       ],
       "latest": {
-        "version": "1.2.1",
-        "tag": "ompgui-v1.2.1",
-        "published_at": "2026-12-01T01:07:11Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.2.1",
+        "version": "1.4.1",
+        "tag": "ompgui-v1.4.1",
+        "published_at": "2026-12-07T10:23:57Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.4.1",
         "assets": [
-          "OmpGUI-1.2.1-linux-amd64-installer.tar.gz",
-          "OmpGUI-1.2.1-linux-amd64-kylin.tar.gz",
-          "OmpGUI-1.2.1-linux-arm64-installer.tar.gz",
-          "OmpGUI-1.2.1-linux-arm64-kylin.tar.gz",
+          "OmpGUI-1.4.1-linux-amd64-installer.tar.gz",
+          "OmpGUI-1.4.1-linux-amd64-kylin.tar.gz",
+          "OmpGUI-1.4.1-linux-arm64-installer.tar.gz",
+          "OmpGUI-1.4.1-linux-arm64-kylin.tar.gz",
           "SHA256SUMS.txt"
         ]
       }
