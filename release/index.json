@@ -1,12 +1,18 @@
 {
   "schema": 1,
   "repository": "sondertara/xc-compatible-builds",
-  "latest_release_at": "2026-12-07T10:23:57Z",
+  "latest_release_at": "2026-12-08T12:24:27Z",
   "apps": [
     {
       "id": "dbx",
       "display_name": "DBX",
       "versions": [
+        {
+          "version": "0.6.78",
+          "tag": "dbx-v0.6.78",
+          "published_at": "2026-12-08T12:24:27Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.78"
+        },
         {
           "version": "0.6.77",
           "tag": "dbx-v0.6.77",
@@ -33,15 +39,15 @@
         }
       ],
       "latest": {
-        "version": "0.6.77",
-        "tag": "dbx-v0.6.77",
-        "published_at": "2026-12-07T09:48:52Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.77",
+        "version": "0.6.78",
+        "tag": "dbx-v0.6.78",
+        "published_at": "2026-12-08T12:24:27Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.78",
         "assets": [
-          "DBX-0.6.77-linux-aarch64-installer.tar.gz",
-          "DBX-0.6.77-linux-aarch64-kylin.tar.gz",
-          "DBX-0.6.77-linux-amd64-installer.tar.gz",
-          "DBX-0.6.77-linux-amd64-kylin.tar.gz",
+          "DBX-0.6.78-linux-aarch64-installer.tar.gz",
+          "DBX-0.6.78-linux-aarch64-kylin.tar.gz",
+          "DBX-0.6.78-linux-amd64-installer.tar.gz",
+          "DBX-0.6.78-linux-amd64-kylin.tar.gz",
           "SHA256SUMS-aarch64.txt",
           "SHA256SUMS-amd64.txt"
         ]
