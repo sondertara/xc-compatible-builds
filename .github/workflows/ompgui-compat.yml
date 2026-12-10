@@ -30,7 +30,9 @@ jobs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
       release_tag: ${{ steps.meta.outputs.release_tag }}
+      upstream_repo: ${{ steps.meta.outputs.upstream_repo }}
       upstream_url: ${{ steps.meta.outputs.upstream_url }}
+      release_id: ${{ steps.meta.outputs.release_id }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -53,21 +55,30 @@ jobs:
           VERSION="${TAG#v}"
           RELEASE_TAG="ompgui-v${VERSION}"
           UPSTREAM_URL="$(printf '%s' "$RELEASE_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["html_url"])')"
-          printf '%s' "$RELEASE_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("body") or "")' > upstream-notes.md
+          RELEASE_TITLE="OmpGUI ${VERSION} (Kylin V10 Compatible)"
+          RELEASE_ID="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            | jq -r --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag)] | .[0].id // empty')"
+          if [ -n "$RELEASE_ID" ]; then
+            echo "Reusing existing release id=$RELEASE_ID for $RELEASE_TAG"
+          else
+            RELEASE_ID="$(jq -n \
+              --arg tag "$RELEASE_TAG" \
+              --arg sha "$GITHUB_SHA" \
+              --arg name "$RELEASE_TITLE" \
+              --arg body "Compat build in progress (run ${GITHUB_RUN_ID})." \
+              '{tag_name: $tag, target_commitish: $sha, name: $name, body: $body, draft: true, prerelease: false, make_latest: "false"}' \
+              | gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" --input - --jq '.id')"
+            echo "Created draft release id=$RELEASE_ID for $RELEASE_TAG"
+          fi
 
           {
             echo "tag=$TAG"
             echo "version=$VERSION"
             echo "release_tag=$RELEASE_TAG"
+            echo "upstream_repo=$UPSTREAM_REPO"
             echo "upstream_url=$UPSTREAM_URL"
+            echo "release_id=$RELEASE_ID"
           } >> "$GITHUB_OUTPUT"
-
-      - name: Upload upstream notes
-        uses: actions/upload-artifact@v6
-        with:
-          name: upstream-notes
-          path: upstream-notes.md
-          retention-days: 3
 
   build-core:
     needs: resolve
@@ -193,19 +204,22 @@ jobs:
             done
           done
 
-      - name: Upload linux-unpacked (amd64)
-        uses: actions/upload-artifact@v6
-        with:
-          name: unpacked-amd64
-          path: _upstream/oh-my-pi/packages/gui/dist/linux-unpacked
-          retention-days: 3
+          rm -rf "$GITHUB_WORKSPACE/_handoff"
+          mkdir -p "$GITHUB_WORKSPACE/_handoff"
+          mv dist/linux-unpacked "$GITHUB_WORKSPACE/_handoff/amd64"
+          mv dist/linux-arm64-unpacked "$GITHUB_WORKSPACE/_handoff/arm64"
 
-      - name: Upload linux-arm64-unpacked (arm64)
-        uses: actions/upload-artifact@v6
+      - name: Save linux-unpacked handoff cache (amd64)
+        uses: actions/cache/save@v5
         with:
-          name: unpacked-arm64
-          path: _upstream/oh-my-pi/packages/gui/dist/linux-arm64-unpacked
-          retention-days: 3
+          path: _handoff/amd64
+          key: ompgui-unpacked-${{ github.run_id }}-${{ github.run_attempt }}-amd64
+
+      - name: Save linux-arm64-unpacked handoff cache (arm64)
+        uses: actions/cache/save@v5
+        with:
+          path: _handoff/arm64
+          key: ompgui-unpacked-${{ github.run_id }}-${{ github.run_attempt }}-arm64
 
   package:
     needs: [resolve, build-core]
@@ -257,6 +271,7 @@ jobs:
             binutils \
             tar \
             gzip \
+            zstd \
             libgtk-3-0 \
             libnss3 \
             libasound2 \
@@ -284,11 +299,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Download unpacked build for ${{ matrix.arch }}
-        uses: actions/download-artifact@v7
+      - name: Restore unpacked build cache for ${{ matrix.arch }}
+        uses: actions/cache/restore@v5
         with:
-          name: unpacked-${{ matrix.arch }}
-          path: stage/OmpGUI
+          path: _handoff/${{ matrix.arch }}
+          key: ompgui-unpacked-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.arch }}
+          fail-on-cache-miss: true
+
+      - name: Stage unpacked build for packaging
+        run: |
+          set -euo pipefail
+          rm -rf stage/OmpGUI
+          mkdir -p stage
+          mv "_handoff/${{ matrix.arch }}" stage/OmpGUI
 
       - name: Assemble launcher and permissions
         run: |
@@ -393,12 +416,73 @@ jobs:
           test ! -e "$TEST_HOME/.local/share/applications/OmpGUI.desktop"
           test -f "$TEST_HOME/.omp/sentinel.txt"
 
-      - name: Upload packaged artifacts
-        uses: actions/upload-artifact@v6
+      - name: Upload packaged assets directly to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.resolve.outputs.release_id }}
+          ASSET_DIR: dist
+        uses: actions/github-script@v8
         with:
-          name: dist-${{ matrix.arch }}
-          path: dist/*
-          retention-days: 3
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const { Readable } = require('stream');
+            const { owner, repo } = context.repo;
+            const release_id = Number(process.env.RELEASE_ID);
+            const dir = process.env.ASSET_DIR;
+            const files = fs.readdirSync(dir)
+              .map((f) => path.join(dir, f))
+              .filter((p) => fs.statSync(p).isFile())
+              .sort();
+            if (!files.length) throw new Error(`No files found in ${dir}`);
+
+            const { data: rel } = await github.rest.repos.getRelease({ owner, repo, release_id });
+            const uploadBase = rel.upload_url.replace(/\{[^}]+\}$/, '');
+
+            for (const filePath of files) {
+              const name = path.basename(filePath);
+              const size = fs.statSync(filePath).size;
+              const uploadUrl = `${uploadBase}?name=${encodeURIComponent(name)}`;
+              let lastErr = null;
+              for (let attempt = 1; attempt <= 3; attempt++) {
+                try {
+                  const { data: assets } = await github.rest.repos.listReleaseAssets({
+                    owner, repo, release_id, per_page: 100,
+                  });
+                  const old = assets.find((a) => a.name === name);
+                  if (old) {
+                    try {
+                      await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: old.id });
+                    } catch (delErr) {
+                      if (delErr.status !== 404) throw delErr;
+                    }
+                  }
+                  const res = await fetch(uploadUrl, {
+                    method: 'POST',
+                    headers: {
+                      authorization: `Bearer ${process.env.GH_TOKEN}`,
+                      accept: 'application/vnd.github+json',
+                      'content-type': 'application/octet-stream',
+                      'content-length': String(size),
+                    },
+                    body: Readable.toWeb(fs.createReadStream(filePath)),
+                    duplex: 'half',
+                  });
+                  if (!res.ok) {
+                    const txt = await res.text();
+                    throw new Error(`HTTP ${res.status} uploading ${name}: ${txt.slice(0, 500)}`);
+                  }
+                  core.info(`Uploaded ${name} (${size} bytes)`);
+                  lastErr = null;
+                  break;
+                } catch (err) {
+                  lastErr = err;
+                  core.warning(`Attempt ${attempt}/3 failed for ${name}: ${err.message}`);
+                  if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 5000));
+                }
+              }
+              if (lastErr) throw lastErr;
+            }
 
   release:
     needs: [resolve, build-core, package]
@@ -407,29 +491,68 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Download release artifacts
-        uses: actions/download-artifact@v7
-        with:
-          pattern: dist-*
-          merge-multiple: true
-          path: dist
-
-      - name: Download upstream notes
-        uses: actions/download-artifact@v7
-        with:
-          name: upstream-notes
-          path: .
-
-      - name: Combine checksums and render release notes
+      - name: Fetch upstream release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_REPO: ${{ needs.resolve.outputs.upstream_repo }}
+          UPSTREAM_TAG: ${{ needs.resolve.outputs.tag }}
         run: |
           set -euo pipefail
-          cat dist/SHA256SUMS-*.txt > dist/SHA256SUMS.txt
-          rm -f dist/SHA256SUMS-*.txt
+          gh api "repos/${UPSTREAM_REPO}/releases/tags/${UPSTREAM_TAG}" --jq '.body // ""' > upstream-notes.md \
+            || echo '_上游未发布 Release Notes。_' > upstream-notes.md
 
+      - name: Merge SHA256SUMS and fetch release assets metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.resolve.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/${GH_REPO}/releases/${RELEASE_ID}/assets?per_page=100" \
+            | jq '[.[][]]' > raw-assets.json
+          jq -e 'length > 0' raw-assets.json >/dev/null
+
+          SUM_IDS="$(jq -r '.[] | select(.name | test("^SHA256SUMS-.+\\.txt$")) | "\(.id)\t\(.name)"' raw-assets.json | sort -k2,2)"
+          if [ -n "$SUM_IDS" ]; then
+            : > SHA256SUMS.txt
+            while IFS=$'\t' read -r aid aname; do
+              [ -n "$aid" ] || continue
+              gh api -H "Accept: application/octet-stream" "repos/${GH_REPO}/releases/assets/${aid}" >> SHA256SUMS.txt
+              printf '\n' >> SHA256SUMS.txt
+            done <<< "$SUM_IDS"
+            sed -i '/^$/d' SHA256SUMS.txt
+
+            OLD_SUM_ID="$(jq -r '.[] | select(.name == "SHA256SUMS.txt") | .id // empty' raw-assets.json)"
+            if [ -n "$OLD_SUM_ID" ]; then
+              gh api -X DELETE "repos/${GH_REPO}/releases/assets/${OLD_SUM_ID}"
+            fi
+
+            UPLOAD_BASE="$(gh api "repos/${GH_REPO}/releases/${RELEASE_ID}" --jq '.upload_url' | sed 's/{[^}]*}$//')"
+            curl -fsSL --retry 3 --retry-delay 5 \
+              -X POST \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: text/plain" \
+              --data-binary @SHA256SUMS.txt \
+              "${UPLOAD_BASE}?name=SHA256SUMS.txt" >/dev/null
+
+            while IFS=$'\t' read -r aid aname; do
+              [ -n "$aid" ] || continue
+              gh api -X DELETE "repos/${GH_REPO}/releases/assets/${aid}" || true
+            done <<< "$SUM_IDS"
+          fi
+
+          gh api --paginate --slurp "repos/${GH_REPO}/releases/${RELEASE_ID}/assets?per_page=100" \
+            | jq '[.[][]]' > assets.json
+          jq -e 'length > 0' assets.json >/dev/null
+
+      - name: Render release notes
+        run: |
+          set -euo pipefail
           python3 scripts/render-release-notes.py \
             --template release/notes-template.md \
             --out release-notes.md \
-            --assets-dir dist \
+            --assets-json assets.json \
             --upstream-body upstream-notes.md \
             --app-id ompgui \
             --display-name OmpGUI \
@@ -447,16 +570,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.resolve.outputs.release_id }}
+          VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           set -euo pipefail
-          RELEASE_TAG="${{ needs.resolve.outputs.release_tag }}"
-          VERSION="${{ needs.resolve.outputs.version }}"
           TITLE="OmpGUI ${VERSION} (Kylin V10 Compatible)"
-          if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
-            gh release edit "$RELEASE_TAG" --repo "$GH_REPO" \
-              --title "$TITLE" --notes-file release-notes.md --latest=false
-          else
-            gh release create "$RELEASE_TAG" --repo "$GH_REPO" \
-              --title "$TITLE" --notes-file release-notes.md --latest=false
-          fi
-          gh release upload "$RELEASE_TAG" dist/* --clobber --repo "$GH_REPO"
+          jq -n \
+            --arg name "$TITLE" \
+            --rawfile body release-notes.md \
+            '{name: $name, body: $body, draft: false, make_latest: "false"}' \
+            | gh api -X PATCH "repos/${GH_REPO}/releases/${RELEASE_ID}" --input - --silent
+
+  cleanup-handoff:
+    name: Cleanup handoff cache
+    needs: [build-core, package]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Delete temporary unpacked caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for arch in amd64 arm64; do
+            gh cache delete "ompgui-unpacked-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${arch}" \
+              --ref "$GITHUB_REF" --repo "$GITHUB_REPOSITORY" || true
+          done

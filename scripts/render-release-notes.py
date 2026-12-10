@@ -23,21 +23,38 @@ def human_size(n: int) -> str:
     return f"{n:.1f} GB"
 
 
-def assets_table(directory: Path) -> str:
-    files = sorted(p for p in directory.rglob("*") if p.is_file())
-    if not files:
+def assets_table_from_entries(entries: list[tuple[str, int]]) -> str:
+    if not entries:
         return "_无产物_"
     rows = ["| 文件 | 大小 |", "|------|------|"]
-    for p in files:
-        rows.append(f"| `{p.name}` | {human_size(p.stat().st_size)} |")
+    for name, size in sorted(entries, key=lambda item: item[0]):
+        rows.append(f"| `{name}` | {human_size(size)} |")
     return "\n".join(rows)
+
+
+def assets_table(directory: Path) -> str:
+    files = [(p.name, p.stat().st_size) for p in directory.rglob("*") if p.is_file()]
+    return assets_table_from_entries(files)
+
+
+def assets_table_from_json(path: Path) -> str:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    items = raw.get("assets", []) if isinstance(raw, dict) else raw
+    entries = [
+        (str(item["name"]), int(item["size"]))
+        for item in items
+        if isinstance(item, dict) and "name" in item and "size" in item
+    ]
+    return assets_table_from_entries(entries)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--template", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
-    ap.add_argument("--assets-dir", required=True, type=Path)
+    assets_group = ap.add_mutually_exclusive_group(required=True)
+    assets_group.add_argument("--assets-dir", type=Path)
+    assets_group.add_argument("--assets-json", type=Path)
     ap.add_argument("--upstream-body", type=Path)
     ap.add_argument("--app-id", required=True)
     ap.add_argument("--display-name", required=True)
@@ -69,7 +86,11 @@ def main() -> None:
         "INSTALL_NOTES": read(args.install_file),
         "BUILD_DIFF": read(args.diff_file),
         "CHECK_NOTES": read(args.check_file),
-        "ASSETS_TABLE": assets_table(args.assets_dir),
+        "ASSETS_TABLE": (
+            assets_table_from_json(args.assets_json)
+            if args.assets_json is not None
+            else assets_table(args.assets_dir)
+        ),
     }
 
     text = args.template.read_text(encoding="utf-8")

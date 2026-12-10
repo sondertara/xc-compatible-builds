@@ -27,6 +27,7 @@ jobs:
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
       release_tag: ${{ steps.resolve.outputs.release_tag }}
+      release_id: ${{ steps.ensure.outputs.release_id }}
       skipped: ${{ steps.check.outputs.skipped }}
     steps:
       - name: Resolve target tag
@@ -56,16 +57,43 @@ jobs:
         run: |
           set -euo pipefail
           SKIPPED=false
-          if gh release view "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            if gh release view "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name' | grep -qi "Linux.*Amd64"; then
-              echo "Release $RELEASE_TAG already has Linux assets"
+          if [ -z "${{ inputs.version }}" ]; then
+            HAS_PUBLISHED="$(gh release view "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" \
+              --json isDraft,assets \
+              --jq '(.isDraft == false) and any(.assets[]?.name; test("Linux.*Amd64"; "i"))' \
+              2>/dev/null || echo false)"
+            if [ "$HAS_PUBLISHED" = "true" ]; then
+              echo "Published release $RELEASE_TAG already has Linux assets"
               SKIPPED=true
             fi
           fi
-          if [ -n "${{ inputs.version }}" ]; then
-            SKIPPED=false
-          fi
           echo "skipped=$SKIPPED" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure GitHub Release exists
+        id: ensure
+        if: steps.check.outputs.skipped != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.resolve.outputs.release_tag }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          RELEASE_TITLE="GoNavi ${VERSION} (Kylin V10 / glibc 2.31)"
+          RELEASE_ID="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            | jq -r --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag)] | .[0].id // empty')"
+          if [ -n "$RELEASE_ID" ]; then
+            echo "Reusing existing release id=$RELEASE_ID for $RELEASE_TAG"
+          else
+            RELEASE_ID="$(jq -n \
+              --arg tag "$RELEASE_TAG" \
+              --arg sha "$GITHUB_SHA" \
+              --arg name "$RELEASE_TITLE" \
+              --arg body "Compat build in progress (run ${GITHUB_RUN_ID})." \
+              '{tag_name: $tag, target_commitish: $sha, name: $name, body: $body, draft: true, prerelease: false, make_latest: "false"}' \
+              | gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" --input - --jq '.id')"
+            echo "Created draft release id=$RELEASE_ID for $RELEASE_TAG"
+          fi
+          echo "release_id=$RELEASE_ID" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build GoNavi Linux ${{ matrix.arch }} (glibc 2.31)
@@ -213,19 +241,78 @@ jobs:
           upx --best --lzma --force build/bin/GoNavi || echo "UPX skip"
           upx -t build/bin/GoNavi || true
           echo "Packaging $TAR_NAME..."
-          tar -czvf "$TAR_NAME" -C build/bin GoNavi -C ../.. LICENSE NOTICE 2>/dev/null || tar -czvf "$TAR_NAME" -C build/bin GoNavi
-          ls -lh "$TAR_NAME"
-          sha256sum "$TAR_NAME" | tee "${TAR_NAME}.sha256"
+          mkdir -p dist
+          tar -czvf "dist/$TAR_NAME" -C build/bin GoNavi -C ../.. LICENSE NOTICE 2>/dev/null || tar -czvf "dist/$TAR_NAME" -C build/bin GoNavi
+          ls -lh "dist/$TAR_NAME"
+          (cd dist && sha256sum "$TAR_NAME" | tee "${TAR_NAME}.sha256")
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v6
+      - name: Upload assets directly to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.resolve.outputs.release_id }}
+          ASSET_DIR: dist
+        uses: actions/github-script@v8
         with:
-          name: gonavi-linux-${{ matrix.arch }}
-          path: |
-            GoNavi-*.tar.gz
-            GoNavi-*.tar.gz.sha256
-          if-no-files-found: error
-          retention-days: 3
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const { Readable } = require('stream');
+            const { owner, repo } = context.repo;
+            const release_id = Number(process.env.RELEASE_ID);
+            const dir = process.env.ASSET_DIR;
+            const files = fs.readdirSync(dir)
+              .map((f) => path.join(dir, f))
+              .filter((p) => fs.statSync(p).isFile())
+              .sort();
+            if (!files.length) throw new Error(`No files found in ${dir}`);
+
+            const { data: rel } = await github.rest.repos.getRelease({ owner, repo, release_id });
+            const uploadBase = rel.upload_url.replace(/\{[^}]+\}$/, '');
+
+            for (const filePath of files) {
+              const name = path.basename(filePath);
+              const size = fs.statSync(filePath).size;
+              const uploadUrl = `${uploadBase}?name=${encodeURIComponent(name)}`;
+              let lastErr = null;
+              for (let attempt = 1; attempt <= 3; attempt++) {
+                try {
+                  const { data: assets } = await github.rest.repos.listReleaseAssets({
+                    owner, repo, release_id, per_page: 100,
+                  });
+                  const old = assets.find((a) => a.name === name);
+                  if (old) {
+                    try {
+                      await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: old.id });
+                    } catch (delErr) {
+                      if (delErr.status !== 404) throw delErr;
+                    }
+                  }
+                  const res = await fetch(uploadUrl, {
+                    method: 'POST',
+                    headers: {
+                      authorization: `Bearer ${process.env.GH_TOKEN}`,
+                      accept: 'application/vnd.github+json',
+                      'content-type': 'application/octet-stream',
+                      'content-length': String(size),
+                    },
+                    body: Readable.toWeb(fs.createReadStream(filePath)),
+                    duplex: 'half',
+                  });
+                  if (!res.ok) {
+                    const txt = await res.text();
+                    throw new Error(`HTTP ${res.status} uploading ${name}: ${txt.slice(0, 500)}`);
+                  }
+                  core.info(`Uploaded ${name} (${size} bytes)`);
+                  lastErr = null;
+                  break;
+                } catch (err) {
+                  lastErr = err;
+                  core.warning(`Attempt ${attempt}/3 failed for ${name}: ${err.message}`);
+                  if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 5000));
+                }
+              }
+              if (lastErr) throw lastErr;
+            }
 
   release:
     name: Publish Release
@@ -237,12 +324,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Download all artifacts
-        uses: actions/download-artifact@v7
-        with:
-          pattern: gonavi-linux-*
-          path: dist
-          merge-multiple: true
+      - name: Fetch uploaded release assets metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.resolve.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" \
+            | jq '[.[][]]' > assets.json
+          jq -e 'length > 0' assets.json >/dev/null
 
       - name: Fetch upstream release notes
         env:
@@ -259,7 +349,7 @@ jobs:
           python3 scripts/render-release-notes.py \
             --template release/notes-template.md \
             --out release-notes.md \
-            --assets-dir dist \
+            --assets-json assets.json \
             --upstream-body upstream-notes.md \
             --app-id gonavi \
             --display-name GoNavi \
@@ -276,18 +366,15 @@ jobs:
       - name: Create / Update Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.resolve.outputs.release_id }}
           VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           set -euo pipefail
           TITLE="GoNavi ${VERSION} (Kylin V10 / glibc 2.31)"
-          if gh release view "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            gh release edit "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" \
-              --title "$TITLE" --notes-file release-notes.md --latest=false
-          else
-            gh release create "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" \
-              --title "$TITLE" --notes-file release-notes.md --latest=false
-          fi
-          gh release upload "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" --clobber \
-            dist/GoNavi-*.tar.gz dist/GoNavi-*.tar.gz.sha256
-          gh release view "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name'
+          jq -n \
+            --arg name "$TITLE" \
+            --rawfile body release-notes.md \
+            '{name: $name, body: $body, draft: false, make_latest: "false"}' \
+            | gh api -X PATCH "repos/${GH_REPO}/releases/${RELEASE_ID}" --input - --silent
+          jq -r '.[].name' assets.json
