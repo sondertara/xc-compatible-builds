@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "repository": "sondertara/xc-compatible-builds",
-  "latest_release_at": "2026-12-10T16:02:26Z",
+  "latest_release_at": "2026-12-11T02:36:26Z",
   "apps": [
     {
       "id": "dbx",
@@ -170,6 +170,12 @@
       "display_name": "OmpGUI",
       "versions": [
         {
+          "version": "1.4.3",
+          "tag": "ompgui-v1.4.3",
+          "published_at": "2026-12-11T02:36:26Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.4.3"
+        },
+        {
           "version": "1.4.2",
           "tag": "ompgui-v1.4.2",
           "published_at": "2026-12-09T03:10:39Z",
@@ -195,15 +201,15 @@
         }
       ],
       "latest": {
-        "version": "1.4.2",
-        "tag": "ompgui-v1.4.2",
-        "published_at": "2026-12-09T03:10:39Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.4.2",
+        "version": "1.4.3",
+        "tag": "ompgui-v1.4.3",
+        "published_at": "2026-12-11T02:36:26Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.4.3",
         "assets": [
-          "OmpGUI-1.4.2-linux-amd64-installer.tar.gz",
-          "OmpGUI-1.4.2-linux-amd64-kylin.tar.gz",
-          "OmpGUI-1.4.2-linux-arm64-installer.tar.gz",
-          "OmpGUI-1.4.2-linux-arm64-kylin.tar.gz",
+          "OmpGUI-1.4.3-linux-amd64-installer.tar.gz",
+          "OmpGUI-1.4.3-linux-amd64-kylin.tar.gz",
+          "OmpGUI-1.4.3-linux-arm64-installer.tar.gz",
+          "OmpGUI-1.4.3-linux-arm64-kylin.tar.gz",
           "SHA256SUMS.txt"
         ]
       }
