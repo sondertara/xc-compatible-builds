@@ -1,12 +1,18 @@
 {
   "schema": 1,
   "repository": "sondertara/xc-compatible-builds",
-  "latest_release_at": "2026-12-13T15:01:51Z",
+  "latest_release_at": "2026-12-14T16:32:57Z",
   "apps": [
     {
       "id": "dbx",
       "display_name": "DBX",
       "versions": [
+        {
+          "version": "0.6.81",
+          "tag": "dbx-v0.6.81",
+          "published_at": "2026-12-14T16:23:17Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.81"
+        },
         {
           "version": "0.6.80",
           "tag": "dbx-v0.6.80",
@@ -51,15 +57,15 @@
         }
       ],
       "latest": {
-        "version": "0.6.80",
-        "tag": "dbx-v0.6.80",
-        "published_at": "2026-12-13T15:01:51Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.80",
+        "version": "0.6.81",
+        "tag": "dbx-v0.6.81",
+        "published_at": "2026-12-14T16:23:17Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.81",
         "assets": [
-          "DBX-0.6.80-linux-aarch64-installer.tar.gz",
-          "DBX-0.6.80-linux-aarch64-kylin.tar.gz",
-          "DBX-0.6.80-linux-amd64-installer.tar.gz",
-          "DBX-0.6.80-linux-amd64-kylin.tar.gz",
+          "DBX-0.6.81-linux-aarch64-installer.tar.gz",
+          "DBX-0.6.81-linux-aarch64-kylin.tar.gz",
+          "DBX-0.6.81-linux-amd64-installer.tar.gz",
+          "DBX-0.6.81-linux-amd64-kylin.tar.gz",
           "SHA256SUMS-aarch64.txt",
           "SHA256SUMS-amd64.txt"
         ]
@@ -69,6 +75,12 @@
       "id": "gonavi",
       "display_name": "GoNavi",
       "versions": [
+        {
+          "version": "1.2.7",
+          "tag": "gonavi-v1.2.7",
+          "published_at": "2026-12-14T16:32:57Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/gonavi-v1.2.7"
+        },
         {
           "version": "1.2.6",
           "tag": "gonavi-v1.2.6",
@@ -101,15 +113,15 @@
         }
       ],
       "latest": {
-        "version": "1.2.6",
-        "tag": "gonavi-v1.2.6",
-        "published_at": "2026-12-07T09:54:41Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/gonavi-v1.2.6",
+        "version": "1.2.7",
+        "tag": "gonavi-v1.2.7",
+        "published_at": "2026-12-14T16:32:57Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/gonavi-v1.2.7",
         "assets": [
-          "GoNavi-1.2.6-Linux-Amd64.tar.gz",
-          "GoNavi-1.2.6-Linux-Amd64.tar.gz.sha256",
-          "GoNavi-1.2.6-Linux-Arm64.tar.gz",
-          "GoNavi-1.2.6-Linux-Arm64.tar.gz.sha256"
+          "GoNavi-1.2.7-Linux-Amd64.tar.gz",
+          "GoNavi-1.2.7-Linux-Amd64.tar.gz.sha256",
+          "GoNavi-1.2.7-Linux-Arm64.tar.gz",
+          "GoNavi-1.2.7-Linux-Arm64.tar.gz.sha256"
         ]
       }
     },
