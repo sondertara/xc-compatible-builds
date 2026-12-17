@@ -1,12 +1,18 @@
 {
   "schema": 1,
   "repository": "sondertara/xc-compatible-builds",
-  "latest_release_at": "2026-12-16T13:07:09Z",
+  "latest_release_at": "2026-12-17T08:27:26Z",
   "apps": [
     {
       "id": "dbx",
       "display_name": "DBX",
       "versions": [
+        {
+          "version": "0.6.83",
+          "tag": "dbx-v0.6.83",
+          "published_at": "2026-12-17T07:47:58Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.83"
+        },
         {
           "version": "0.6.82",
           "tag": "dbx-v0.6.82",
@@ -63,15 +69,15 @@
         }
       ],
       "latest": {
-        "version": "0.6.82",
-        "tag": "dbx-v0.6.82",
-        "published_at": "2026-12-16T13:07:09Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.82",
+        "version": "0.6.83",
+        "tag": "dbx-v0.6.83",
+        "published_at": "2026-12-17T07:47:58Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.83",
         "assets": [
-          "DBX-0.6.82-linux-aarch64-installer.tar.gz",
-          "DBX-0.6.82-linux-aarch64-kylin.tar.gz",
-          "DBX-0.6.82-linux-amd64-installer.tar.gz",
-          "DBX-0.6.82-linux-amd64-kylin.tar.gz",
+          "DBX-0.6.83-linux-aarch64-installer.tar.gz",
+          "DBX-0.6.83-linux-aarch64-kylin.tar.gz",
+          "DBX-0.6.83-linux-amd64-installer.tar.gz",
+          "DBX-0.6.83-linux-amd64-kylin.tar.gz",
           "SHA256SUMS-aarch64.txt",
           "SHA256SUMS-amd64.txt"
         ]
@@ -200,6 +206,12 @@
       "display_name": "OmpGUI",
       "versions": [
         {
+          "version": "1.6.1",
+          "tag": "ompgui-v1.6.1",
+          "published_at": "2026-12-17T08:27:26Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.6.1"
+        },
+        {
           "version": "1.5.0",
           "tag": "ompgui-v1.5.0",
           "published_at": "2026-12-15T21:18:56Z",
@@ -243,15 +255,15 @@
         }
       ],
       "latest": {
-        "version": "1.5.0",
-        "tag": "ompgui-v1.5.0",
-        "published_at": "2026-12-15T21:18:56Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.5.0",
+        "version": "1.6.1",
+        "tag": "ompgui-v1.6.1",
+        "published_at": "2026-12-17T08:27:26Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.6.1",
         "assets": [
-          "OmpGUI-1.5.0-linux-amd64-installer.tar.gz",
-          "OmpGUI-1.5.0-linux-amd64-kylin.tar.gz",
-          "OmpGUI-1.5.0-linux-arm64-installer.tar.gz",
-          "OmpGUI-1.5.0-linux-arm64-kylin.tar.gz",
+          "OmpGUI-1.6.1-linux-amd64-installer.tar.gz",
+          "OmpGUI-1.6.1-linux-amd64-kylin.tar.gz",
+          "OmpGUI-1.6.1-linux-arm64-installer.tar.gz",
+          "OmpGUI-1.6.1-linux-arm64-kylin.tar.gz",
           "SHA256SUMS.txt"
         ]
       }
