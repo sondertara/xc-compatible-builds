@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "repository": "sondertara/xc-compatible-builds",
-  "latest_release_at": "2026-12-18T07:42:58Z",
+  "latest_release_at": "2026-12-19T07:21:50Z",
   "apps": [
     {
       "id": "dbx",
@@ -206,6 +206,12 @@
       "display_name": "OmpGUI",
       "versions": [
         {
+          "version": "1.6.3",
+          "tag": "ompgui-v1.6.3",
+          "published_at": "2026-12-19T07:21:50Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.6.3"
+        },
+        {
           "version": "1.6.2",
           "tag": "ompgui-v1.6.2",
           "published_at": "2026-12-18T07:42:58Z",
@@ -261,15 +267,15 @@
         }
       ],
       "latest": {
-        "version": "1.6.2",
-        "tag": "ompgui-v1.6.2",
-        "published_at": "2026-12-18T07:42:58Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.6.2",
+        "version": "1.6.3",
+        "tag": "ompgui-v1.6.3",
+        "published_at": "2026-12-19T07:21:50Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.6.3",
         "assets": [
-          "OmpGUI-1.6.2-linux-amd64-installer.tar.gz",
-          "OmpGUI-1.6.2-linux-amd64-kylin.tar.gz",
-          "OmpGUI-1.6.2-linux-arm64-installer.tar.gz",
-          "OmpGUI-1.6.2-linux-arm64-kylin.tar.gz",
+          "OmpGUI-1.6.3-linux-amd64-installer.tar.gz",
+          "OmpGUI-1.6.3-linux-amd64-kylin.tar.gz",
+          "OmpGUI-1.6.3-linux-arm64-installer.tar.gz",
+          "OmpGUI-1.6.3-linux-arm64-kylin.tar.gz",
           "SHA256SUMS.txt"
         ]
       }
