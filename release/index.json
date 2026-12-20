@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "repository": "sondertara/xc-compatible-builds",
-  "latest_release_at": "2026-12-19T07:21:50Z",
+  "latest_release_at": "2026-12-20T07:14:25Z",
   "apps": [
     {
       "id": "dbx",
@@ -88,6 +88,12 @@
       "display_name": "GoNavi",
       "versions": [
         {
+          "version": "1.2.8",
+          "tag": "gonavi-v1.2.8",
+          "published_at": "2026-12-20T07:14:25Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/gonavi-v1.2.8"
+        },
+        {
           "version": "1.2.7",
           "tag": "gonavi-v1.2.7",
           "published_at": "2026-12-14T16:32:57Z",
@@ -125,15 +131,15 @@
         }
       ],
       "latest": {
-        "version": "1.2.7",
-        "tag": "gonavi-v1.2.7",
-        "published_at": "2026-12-14T16:32:57Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/gonavi-v1.2.7",
+        "version": "1.2.8",
+        "tag": "gonavi-v1.2.8",
+        "published_at": "2026-12-20T07:14:25Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/gonavi-v1.2.8",
         "assets": [
-          "GoNavi-1.2.7-Linux-Amd64.tar.gz",
-          "GoNavi-1.2.7-Linux-Amd64.tar.gz.sha256",
-          "GoNavi-1.2.7-Linux-Arm64.tar.gz",
-          "GoNavi-1.2.7-Linux-Arm64.tar.gz.sha256"
+          "GoNavi-1.2.8-Linux-Amd64.tar.gz",
+          "GoNavi-1.2.8-Linux-Amd64.tar.gz.sha256",
+          "GoNavi-1.2.8-Linux-Arm64.tar.gz",
+          "GoNavi-1.2.8-Linux-Arm64.tar.gz.sha256"
         ]
       }
     },
