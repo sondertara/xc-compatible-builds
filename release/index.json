@@ -1,12 +1,18 @@
 {
   "schema": 1,
   "repository": "sondertara/xc-compatible-builds",
-  "latest_release_at": "2026-12-21T08:15:54Z",
+  "latest_release_at": "2026-12-22T08:04:38Z",
   "apps": [
     {
       "id": "dbx",
       "display_name": "DBX",
       "versions": [
+        {
+          "version": "0.6.84",
+          "tag": "dbx-v0.6.84",
+          "published_at": "2026-12-22T07:58:55Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.84"
+        },
         {
           "version": "0.6.83",
           "tag": "dbx-v0.6.83",
@@ -69,15 +75,15 @@
         }
       ],
       "latest": {
-        "version": "0.6.83",
-        "tag": "dbx-v0.6.83",
-        "published_at": "2026-12-17T07:47:58Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.83",
+        "version": "0.6.84",
+        "tag": "dbx-v0.6.84",
+        "published_at": "2026-12-22T07:58:55Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/dbx-v0.6.84",
         "assets": [
-          "DBX-0.6.83-linux-aarch64-installer.tar.gz",
-          "DBX-0.6.83-linux-aarch64-kylin.tar.gz",
-          "DBX-0.6.83-linux-amd64-installer.tar.gz",
-          "DBX-0.6.83-linux-amd64-kylin.tar.gz",
+          "DBX-0.6.84-linux-aarch64-installer.tar.gz",
+          "DBX-0.6.84-linux-aarch64-kylin.tar.gz",
+          "DBX-0.6.84-linux-amd64-installer.tar.gz",
+          "DBX-0.6.84-linux-amd64-kylin.tar.gz",
           "SHA256SUMS-aarch64.txt",
           "SHA256SUMS-amd64.txt"
         ]
@@ -180,6 +186,12 @@
       "display_name": "OmpWeb",
       "versions": [
         {
+          "version": "0.9.0",
+          "tag": "ompweb-v0.9.0",
+          "published_at": "2026-12-22T07:58:15Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompweb-v0.9.0"
+        },
+        {
           "version": "0.8.0",
           "tag": "ompweb-v0.8.0",
           "published_at": "2026-12-15T20:54:59Z",
@@ -193,15 +205,15 @@
         }
       ],
       "latest": {
-        "version": "0.8.0",
-        "tag": "ompweb-v0.8.0",
-        "published_at": "2026-12-15T20:54:59Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompweb-v0.8.0",
+        "version": "0.9.0",
+        "tag": "ompweb-v0.9.0",
+        "published_at": "2026-12-22T07:58:15Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompweb-v0.9.0",
         "assets": [
-          "OmpWeb-0.8.0-linux-aarch64-installer.tar.gz",
-          "OmpWeb-0.8.0-linux-aarch64-kylin.tar.gz",
-          "OmpWeb-0.8.0-linux-amd64-installer.tar.gz",
-          "OmpWeb-0.8.0-linux-amd64-kylin.tar.gz",
+          "OmpWeb-0.9.0-linux-aarch64-installer.tar.gz",
+          "OmpWeb-0.9.0-linux-aarch64-kylin.tar.gz",
+          "OmpWeb-0.9.0-linux-amd64-installer.tar.gz",
+          "OmpWeb-0.9.0-linux-amd64-kylin.tar.gz",
           "SHA256SUMS-aarch64.txt",
           "SHA256SUMS-amd64.txt"
         ]
@@ -211,6 +223,12 @@
       "id": "ompgui",
       "display_name": "OmpGUI",
       "versions": [
+        {
+          "version": "1.7.1",
+          "tag": "ompgui-v1.7.1",
+          "published_at": "2026-12-22T08:04:38Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.7.1"
+        },
         {
           "version": "1.7.0",
           "tag": "ompgui-v1.7.0",
@@ -279,15 +297,15 @@
         }
       ],
       "latest": {
-        "version": "1.7.0",
-        "tag": "ompgui-v1.7.0",
-        "published_at": "2026-12-21T08:15:54Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.7.0",
+        "version": "1.7.1",
+        "tag": "ompgui-v1.7.1",
+        "published_at": "2026-12-22T08:04:38Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/ompgui-v1.7.1",
         "assets": [
-          "OmpGUI-1.7.0-linux-amd64-installer.tar.gz",
-          "OmpGUI-1.7.0-linux-amd64-kylin.tar.gz",
-          "OmpGUI-1.7.0-linux-arm64-installer.tar.gz",
-          "OmpGUI-1.7.0-linux-arm64-kylin.tar.gz",
+          "OmpGUI-1.7.1-linux-amd64-installer.tar.gz",
+          "OmpGUI-1.7.1-linux-amd64-kylin.tar.gz",
+          "OmpGUI-1.7.1-linux-arm64-installer.tar.gz",
+          "OmpGUI-1.7.1-linux-arm64-kylin.tar.gz",
           "SHA256SUMS.txt"
         ]
       }
