@@ -1,0 +1,13 @@
+- 采用 **MyGO Sidecar 轻量桌面壳 + 上游官方纯静态 `musl` 版 `openidea-server --web` 后端** 路线，无需重编 `webkit2gtk-4.1` 定制容器，即可在麒麟 V10（`glibc 2.31`、`WebKitGTK 4.0 / 2.38.x`）原生运行。
+- 桌面外壳 `openidea-desktop` 以纯 Go（`CGO_ENABLED=0`）编译，运行时通过 `purego` 动态加载系统原生 **GTK3 + WebKitGTK 4.0 (`2.38.x`)**，原生继承中文输入法与文件保存对话框。
+- 引擎层通过 `webkit_website_data_manager_set_network_proxy_settings` 将固定无端口虚拟源 `http://com-openidea-desktop.localhost/` 路由至进程内动态端口网关与 `openidea-server`：兼顾 **随机空闲端口零冲突**、**跨重启保留原生 `localStorage` / `IndexedDB` 与安全上下文**，以及每次启动随机高熵 `--token` 换取 `openidea_token` Cookie 免密预注入。
+- 前端 `share/openidea/dist` 由上游源码以 `pnpm build`（Vite 目标已是 `safari15.4`，`check-webkit.ts` 校验 Safari 15.4 API 下限）构建；因 WebKitGTK 2.38 不支持 `color-mix()`，构建期确定性改写约 257 处 `color-mix(in srgb, ...)` 为 `rgb()/rgba()` 加权表达式并自动生成 `--oi-<token>-r/g/b/a` 伴随变量（`@supports` 特性查询保持原样），由 `verify-web-compat.py --strict-css` 门禁校验。
+- 随包预置 **麒麟原生语言服务器工具集**（`share/openidea/tools`，通过 PATH/PYTHONPATH 被识别为 OnPath 工具，纯内网无需下载）：
+  - **Java**：`java-analyzer 0.3.36` 在 glibc 2.31 容器重新编译（Rust）；
+  - **XML**：`lemminx 0.40.1` 在 glibc 2.31 容器以 GraalVM native-image 重新编译；
+  - **Go**：`gopls 0.25.0`、`delve 1.28.0`（`CGO_ENABLED=0` 静态）；
+  - **SQL / Shell**：`sqls 0.2.48`（bullseye cgo 重编，glibc 2.31）、`shellcheck 0.12.0`（静态，供 `bash-language-server` 诊断）；**调试**：`js-debug 1.151.0`（Node DAP 适配器，启动用系统 Node）；
+  - **Python**：`basedpyright 1.40.3`（Node）、`ruff 0.17.8`、`debugpy 1.8.14`；
+  - **前端/配置**：`vtsls`、`typescript-language-server`、`typescript 6.0.3`、`eslint`/`css`/`html`/`json` server、`Biome 2.6.12`、`oxlint 1.99.0`、Vue / Tailwind / Svelte、`yaml-language-server`、Bash、Dockerfile；
+  - **文档**：`marksman`、`taplo 0.10.0`。
+- 通过 MyGO 预加载脚本注入 JavaScriptCore 2.38 缺失的 ES2023/ES2024 垫片（`toSorted`、`toReversed`、`toSpliced`、`with`、`Object.groupBy`、`Map.groupBy`、`Promise.withResolvers`）。

@@ -26,3 +26,4 @@ apps/<id>/
 | `gonavi` | `go-wails` | `gonavi-build.yml` | 无额外补丁目录（工作流内清理 `webkit2_41` 标签直编） |
 | `thinkrail` | `prebuilt-wrapper` | `thinkrail-compat.yml` | [`apps/thinkrail/`](thinkrail/README.md)：`electrobun-2.0.5-webkit40.patch`、`patch-web-assets.py`、`third_party/`、`installer.sh` |
 | `ompgui` | `electron-hermetic-natives` | `ompgui-compat.yml` | [`apps/ompgui/`](ompgui/README.md)：`launcher.sh`、`installer.sh`、`scripts/verify-elf-abi.py` |
+| `openidea` | `mygo-sidecar` | `openidea-compat.yml` | [`apps/openidea/`](openidea/README.md)：`adapter.go`、`cmd/openidea-desktop/`、`assets/`、`installer.sh`、`scripts/`（前端 WebKit 兼容、CSS `color-mix` 降级、麒麟 LSP 原生化构建） |

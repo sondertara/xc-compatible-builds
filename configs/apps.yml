@@ -24,3 +24,7 @@ apps:
   - id: ompgui
     config: configs/ompgui.yml
     auto_track: true
+
+  - id: openidea
+    config: configs/openidea.yml
+    auto_track: true

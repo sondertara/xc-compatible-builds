@@ -1,0 +1,582 @@
+name: OpenIDEA Kylin compat (glibc 2.31 / WebKitGTK 4.0)
+
+# OpenIDEA is adapted via the MyGO WebKitGTK 4.0 desktop shell + upstream's
+# official fully-static musl openidea-server --web backend + Safari 15.4
+# frontend build with color-mix() lowered for WebKitGTK 2.38, and ships a
+# Kylin-native LSP tool tree (rebuilt java-analyzer, sqls & lemminx, static
+# gopls/delve/taplo/marksman/shellcheck, npm JS language servers using the
+# target machine's Node.js from PATH, js-debug DAP adapter, Python debugpy/ruff).
+# Scheduled upstream checks are centralized in .github/workflows/upstream-watch.yml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "OpenIDEA version (e.g. 0.1.63) or tag (v0.1.63); empty = latest release"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: openidea-kylin-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  resolve:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      release_id: ${{ steps.release.outputs.release_id }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.version }}"
+          if [ -z "$TAG" ]; then
+            TAG="$(gh api repos/l0ng-ai/openidea/releases/latest --jq .tag_name)"
+          elif [[ "$TAG" != v* ]]; then
+            TAG="v$TAG"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved $TAG (version $VERSION)"
+
+          if [ "${{ github.event_name }}" != "push" ]; then
+            RELEASE_TAG="openidea-${TAG}"
+            RELEASE_TITLE="OpenIDEA ${VERSION} (Kylin V10 / glibc 2.31)"
+            RELEASE_ID="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              | jq -r --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag)] | .[0].id // empty')"
+            if [ -n "$RELEASE_ID" ]; then
+              echo "Reusing existing release id=$RELEASE_ID for $RELEASE_TAG"
+            else
+              RELEASE_ID="$(jq -n \
+                --arg tag "$RELEASE_TAG" \
+                --arg sha "$GITHUB_SHA" \
+                --arg name "$RELEASE_TITLE" \
+                --arg body "Compat build in progress (run ${GITHUB_RUN_ID})." \
+                '{tag_name: $tag, target_commitish: $sha, name: $name, body: $body, draft: true, prerelease: false, make_latest: "false"}' \
+                | gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" --input - --jq '.id')"
+              echo "Created draft release id=$RELEASE_ID for $RELEASE_TAG"
+            fi
+            echo "release_id=$RELEASE_ID" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-web:
+    name: Build patched Web frontend
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: "11"
+
+      - name: Build & lower OpenIDEA frontend (WebKitGTK 2.38 compat)
+        run: |
+          set -euo pipefail
+          ./apps/openidea/scripts/build-web-dist.sh \
+            --tag "${{ needs.resolve.outputs.tag }}" \
+            --out dist-web
+          tar -czf openidea-web-dist.tar.gz -C dist-web .
+          ls -lh openidea-web-dist.tar.gz
+
+      - name: Save patched Web frontend handoff cache
+        uses: actions/cache/save@v5
+        with:
+          path: openidea-web-dist.tar.gz
+          key: openidea-web-dist-${{ github.run_id }}-${{ github.run_attempt }}
+
+  build-lsp-native:
+    name: Build Kylin-native LSP binaries (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: debian:bullseye
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install glibc 2.31 build environment (bullseye)
+        run: |
+          set -euo pipefail
+          rm -f /etc/apt/sources.list.d/*
+          printf 'deb http://archive.debian.org/debian bullseye main\n' > /etc/apt/sources.list
+          printf 'deb http://archive.debian.org/debian-security bullseye-security main\n' >> /etc/apt/sources.list
+          apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update -qq
+          apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 install -y --no-install-recommends \
+            ca-certificates curl git file binutils tar xz-utils gzip unzip zip \
+            build-essential libc6-dev zlib1g-dev python3 patchelf
+          getconf GNU_LIBC_VERSION
+          test "$(getconf GNU_LIBC_VERSION | awk '{print $2}')" = "2.31"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Go (for sqls cgo build)
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: 'shared/mygo-sidecar/go.mod'
+
+      - name: Build java-analyzer, sqls & lemminx native binaries (glibc 2.31)
+        run: ./apps/openidea/scripts/build-lsp-native.sh openidea-lsp-native
+
+      - name: Upload native LSP binaries
+        uses: actions/upload-artifact@v6
+        with:
+          name: openidea-lsp-native-${{ matrix.arch }}
+          path: openidea-lsp-native/**
+          if-no-files-found: error
+          retention-days: 3
+
+  build:
+    name: Build (${{ matrix.arch }})
+    needs: [resolve, build-web, build-lsp-native]
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ubuntu:20.04
+      options: --shm-size=512m
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            goarch: amd64
+            upstream_arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            goarch: arm64
+            upstream_arch: aarch64
+            runner: ubuntu-24.04-arm
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      TAG: ${{ needs.resolve.outputs.tag }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      GOARCH: ${{ matrix.goarch }}
+      UPSTREAM_ARCH: ${{ matrix.upstream_arch }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install build & compat check dependencies (focal)
+        run: |
+          set -euo pipefail
+          apt-get -o Acquire::Retries=3 update -qq
+          apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            ca-certificates curl git file binutils python3 python3-pip xz-utils \
+            pkg-config zstd libwebkit2gtk-4.0-dev libgtk-3-dev \
+            libayatana-appindicator3-1 xvfb dbus-x11 xauth fonts-noto-cjk
+
+      - name: Preflight ABI (glibc 2.31, WebKitGTK 4.0 2.38.x)
+        run: |
+          set -euo pipefail
+          getconf GNU_LIBC_VERSION
+          pkg-config --modversion webkit2gtk-4.0
+          pkg-config --modversion gtk+-3.0
+          test "$(getconf GNU_LIBC_VERSION | awk '{print $2}')" = "2.31"
+          WEBKIT="$(pkg-config --modversion webkit2gtk-4.0)"
+          echo "webkit2gtk-4.0: $WEBKIT"
+          case "$WEBKIT" in
+            2.38.*) ;;
+            *) echo "::error::expected WebKitGTK 4.0 2.38.x, got $WEBKIT"; exit 1 ;;
+          esac
+
+      - name: Setup Node.js (build-time only, used by npm install)
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: 'shared/mygo-sidecar/go.mod'
+
+      - name: Run Go unit tests
+        run: |
+          set -euo pipefail
+          (cd shared/mygo-sidecar && go test -count=1 ./...)
+          (cd apps/openidea && go test -count=1 ./...)
+
+      - name: Build openidea-desktop (CGO_ENABLED=0)
+        run: |
+          set -euo pipefail
+          mkdir -p OpenIDEA/bin OpenIDEA/libexec OpenIDEA/share/openidea OpenIDEA/share/icons
+          (cd apps/openidea && CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" \
+            go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
+            -o "$GITHUB_WORKSPACE/OpenIDEA/bin/openidea-desktop" ./cmd/openidea-desktop)
+          cp apps/openidea/assets/icon.png OpenIDEA/share/icons/openidea.png
+          chmod 755 OpenIDEA/bin/openidea-desktop
+          ./OpenIDEA/bin/openidea-desktop --version
+          file OpenIDEA/bin/openidea-desktop
+
+      - name: Download upstream static openidea-server
+        run: |
+          set -euo pipefail
+          ASSET="openidea-server-linux-${UPSTREAM_ARCH}.gz"
+          URL="https://github.com/l0ng-ai/openidea/releases/download/${TAG}/${ASSET}"
+          echo "GET $URL"
+          curl -fL --retry 3 --retry-delay 5 -o openidea-server.gz "$URL"
+          gunzip -cf openidea-server.gz > OpenIDEA/libexec/openidea-server
+          chmod 755 OpenIDEA/libexec/openidea-server
+          rm -f openidea-server.gz
+          file OpenIDEA/libexec/openidea-server
+          if readelf -l OpenIDEA/libexec/openidea-server | grep -q 'Requesting program interpreter'; then
+            echo "::error::openidea-server is dynamically linked unexpectedly"
+            exit 1
+          fi
+          if readelf -d OpenIDEA/libexec/openidea-server 2>/dev/null | grep -q 'Shared library:'; then
+            echo "::error::openidea-server has shared library dependencies"
+            exit 1
+          fi
+          if objdump -T OpenIDEA/libexec/openidea-server 2>/dev/null | grep -q 'GLIBC_'; then
+            echo "::error::openidea-server references GLIBC symbols unexpectedly"
+            exit 1
+          fi
+          ./OpenIDEA/libexec/openidea-server --version
+
+      - name: Restore patched Web frontend handoff cache
+        uses: actions/cache/restore@v5
+        with:
+          path: openidea-web-dist.tar.gz
+          key: openidea-web-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+
+      - name: Unpack patched Web frontend into OpenIDEA/share/openidea/dist
+        run: |
+          set -euo pipefail
+          mkdir -p OpenIDEA/share/openidea/dist
+          tar -xzf openidea-web-dist.tar.gz -C OpenIDEA/share/openidea/dist
+          rm -f openidea-web-dist.tar.gz
+          test -f OpenIDEA/share/openidea/dist/index.html
+
+      - name: Download Kylin-native LSP binaries
+        uses: actions/download-artifact@v7
+        with:
+          name: openidea-lsp-native-${{ matrix.arch }}
+          path: openidea-lsp-native
+
+      - name: Assemble bundled Kylin LSP tool tree
+        run: ./apps/openidea/scripts/build-lsp-tools.sh "$GITHUB_WORKSPACE/OpenIDEA/share/openidea/tools" "$GITHUB_WORKSPACE/openidea-lsp-native"
+
+      - name: Verify binary ABI, live smoke test & JS/CSS compat
+        run: |
+          set -euo pipefail
+          # 1. Verify pure-Go openidea-desktop has no GLIBC > 2.31 version requirement.
+          MAX_GLIBC="$(objdump -T OpenIDEA/bin/openidea-desktop 2>/dev/null | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1 || true)"
+          echo "openidea-desktop max GLIBC symbol: ${MAX_GLIBC:-none (static)}"
+          if [ -n "$MAX_GLIBC" ] && [ "$(printf '%s\n%s\n' GLIBC_2.31 "$MAX_GLIBC" | sort -V | tail -1)" != "GLIBC_2.31" ]; then
+            echo "::error::openidea-desktop requires $MAX_GLIBC > GLIBC_2.31"
+            exit 1
+          fi
+
+          # 2. Live headless startup + ephemeral token auth + HTTP probe.
+          SMOKE_XDG="$RUNNER_TEMP/openidea-smoke"
+          rm -rf "$SMOKE_XDG"
+          mkdir -p "$SMOKE_XDG/data" "$SMOKE_XDG/config"
+          XDG_DATA_HOME="$SMOKE_XDG/data" XDG_CONFIG_HOME="$SMOKE_XDG/config" \
+            ./OpenIDEA/bin/openidea-desktop -smoke-test
+          rm -rf "$SMOKE_XDG"
+
+          # 3. WebKitGTK 2.38 / JSC 2.38 hard gate (JS parse blockers + zero unguarded CSS).
+          python3 apps/openidea/scripts/verify-web-compat.py --self-test
+          python3 apps/openidea/scripts/verify-web-compat.py --dir ./OpenIDEA/share/openidea/dist --strict-css
+
+      - name: Run WebKitGTK 4.0 (2.38.x) Xvfb UI render & screenshot smoke
+        run: |
+          set -euo pipefail
+          UI_SMOKE_OUT="$GITHUB_WORKSPACE/ui-smoke-${ARCH}"
+          SMOKE_HOME="$RUNNER_TEMP/openidea-ui-smoke-home"
+          rm -rf "$UI_SMOKE_OUT" "$SMOKE_HOME"
+          mkdir -p "$UI_SMOKE_OUT" "$SMOKE_HOME/data" "$SMOKE_HOME/config"
+          XDG_DATA_HOME="$SMOKE_HOME/data" \
+          XDG_CONFIG_HOME="$SMOKE_HOME/config" \
+          GDK_BACKEND=x11 \
+          WAYLAND_DISPLAY="" \
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+          WEBKIT_DISABLE_COMPOSITING_MODE=1 \
+          WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+            xvfb-run -a -s "-screen 0 1440x900x24" \
+            dbus-run-session -- \
+            ./OpenIDEA/bin/openidea-desktop -ui-smoke "$UI_SMOKE_OUT"
+          cat "$UI_SMOKE_OUT/ui-smoke-report.json"
+          ls -lh "$UI_SMOKE_OUT"
+          rm -rf "$SMOKE_HOME"
+
+      - name: Upload WebKitGTK 4.0 UI smoke screenshot & report
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: openidea-webkit40-ui-smoke-${{ env.VERSION }}-${{ matrix.arch }}
+          path: ui-smoke-${{ matrix.arch }}/*
+          if-no-files-found: warn
+          retention-days: 1
+
+      - name: Package & test installer
+        run: |
+          set -euo pipefail
+          mkdir -p dist installer-stage
+
+          cat > README-KYLIN.txt <<EOF
+          OpenIDEA ${VERSION} for Kylin V10 / glibc 2.31 / WebKitGTK 4.0 (2.38.x)
+          ==================================================================
+          This build wraps upstream OpenIDEA's official fully-static musl
+          openidea-server --web backend in a pure-Go (CGO_ENABLED=0) MyGO
+          desktop shell that dlopens the host system's GTK3 and
+          libwebkit2gtk-4.0.so.37 at runtime.
+
+          Install (single command, XDG standard layout):
+              tar -xzf OpenIDEA-${VERSION}-linux-${ARCH}-installer.tar.gz
+              ./installer
+
+          The installer writes:
+              ~/.local/share/com.openidea.desktop/app/bin/openidea-desktop
+              ~/.local/share/com.openidea.desktop/app/libexec/openidea-server
+              ~/.local/share/com.openidea.desktop/app/share/openidea/dist/
+              ~/.local/share/com.openidea.desktop/app/share/openidea/tools/
+              ~/.local/share/applications/OpenIDEA.desktop
+              ~/.local/share/com.openidea.desktop/uninstall
+
+          Portable alternative (no desktop entry):
+              tar -xzf OpenIDEA-${VERSION}-linux-${ARCH}-kylin.tar.gz
+              ./OpenIDEA/bin/openidea-desktop
+
+          Bundled Kylin-native language servers (no network needed):
+              Java:   java-analyzer 0.3.36 (rebuilt for glibc 2.31)
+              SQL:    sqls 0.2.48 (Go + cgo, rebuilt for glibc 2.31)
+              XML:    lemminx (GraalVM native, rebuilt for glibc 2.31)
+              Go:     gopls, delve (static CGO_ENABLED=0)
+              Python: basedpyright, ruff, debugpy
+              JS/TS:  vtsls, typescript-language-server, ESLint, Biome, oxlint,
+                      Vue, Tailwind, Svelte, YAML, Bash, Dockerfile
+              Docs:   marksman, taplo; Shell lint: shellcheck 0.12.0 (static)
+              Debug:  js-debug 1.151.0 (Node DAP adapter, uses PATH node)
+
+          Requirements:
+              glibc >= 2.31
+              libwebkit2gtk-4.0-37 (2.38.x), libgtk-3-0
+              Node.js on PATH for JS/TS language servers (no version pinned; any
+              modern Node works, e.g. the intranet machine's Node 24, or override
+              per-server executables in Settings); project runtimes (JDK / Go /
+              Python) for building & running your code
+
+          Notes:
+              - Data directory defaults to ~/.local/share/com.openidea.desktop/data;
+                WebKit browser storage persists under the fixed virtual origin
+                http://com-openidea-desktop.localhost/ across random loopback ports.
+              - Bundled tools are exposed via PATH/PYTHONPATH to openidea-server and
+                detected as OnPath tools; JS language servers run on the machine's
+                Node.js from PATH (per-server custom executable selectable in
+                Settings); no GitHub/open-vsx downloads are needed.
+              - This is an unofficial compatibility build. Upstream support does
+                not cover third-party desktop wrappers.
+          EOF
+
+          tar -czf "dist/OpenIDEA-${VERSION}-linux-${ARCH}-kylin.tar.gz" \
+            OpenIDEA README-KYLIN.txt
+
+          cp apps/openidea/installer.sh installer-stage/installer
+          cat "dist/OpenIDEA-${VERSION}-linux-${ARCH}-kylin.tar.gz" >> installer-stage/installer
+          chmod 755 installer-stage/installer
+          cp README-KYLIN.txt installer-stage/README-KYLIN.txt
+          tar -czf "dist/OpenIDEA-${VERSION}-linux-${ARCH}-installer.tar.gz" \
+            -C installer-stage installer README-KYLIN.txt
+
+          INSTALL_HOME="$RUNNER_TEMP/openidea-install"
+          rm -rf "$INSTALL_HOME"
+          mkdir -p "$INSTALL_HOME/.local/share"
+          HOME="$INSTALL_HOME" XDG_DATA_HOME="$INSTALL_HOME/.local/share" \
+            ./installer-stage/installer --quiet --no-launch
+          INSTALLED="$INSTALL_HOME/.local/share/com.openidea.desktop/app"
+          test -x "$INSTALLED/bin/openidea-desktop"
+          test -x "$INSTALLED/libexec/openidea-server"
+          test -f "$INSTALLED/share/openidea/dist/index.html"
+          test -x "$INSTALLED/share/openidea/tools/bin/java-analyzer"
+          test -x "$INSTALLED/share/openidea/tools/bin/sqls"
+          test -x "$INSTALLED/share/openidea/tools/bin/shellcheck"
+          test -x "$INSTALLED/share/openidea/tools/bin/js-debug-adapter"
+          test -f "$INSTALLED/share/openidea/tools/js-debug/js-debug/src/dapDebugServer.js"
+          test -x "$INSTALLED/share/openidea/tools/bin/lemminx"
+          test -f "$INSTALL_HOME/.local/share/applications/OpenIDEA.desktop"
+          HOME="$INSTALL_HOME" XDG_DATA_HOME="$INSTALL_HOME/.local/share" \
+            "$INSTALLED/bin/openidea-desktop" -smoke-test
+          HOME="$INSTALL_HOME" XDG_DATA_HOME="$INSTALL_HOME/.local/share" \
+            ./installer-stage/installer --uninstall --quiet
+          test ! -e "$INSTALLED"
+          test ! -e "$INSTALL_HOME/.local/share/com.openidea.desktop/uninstall"
+          test ! -e "$INSTALL_HOME/.local/share/applications/OpenIDEA.desktop"
+          rm -rf "$INSTALL_HOME"
+
+          (cd dist && sha256sum OpenIDEA-*.tar.gz > "SHA256SUMS-${ARCH}.txt")
+          ls -lh dist installer-stage
+
+      - name: Upload assets directly to GitHub Release
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.resolve.outputs.release_id }}
+          ASSET_DIR: dist
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const { Readable } = require('stream');
+            const { owner, repo } = context.repo;
+            const release_id = Number(process.env.RELEASE_ID);
+            const dir = process.env.ASSET_DIR;
+            const files = fs.readdirSync(dir)
+              .map((f) => path.join(dir, f))
+              .filter((p) => fs.statSync(p).isFile())
+              .sort();
+            if (!files.length) throw new Error(`No files found in ${dir}`);
+
+            const { data: rel } = await github.rest.repos.getRelease({ owner, repo, release_id });
+            const uploadBase = rel.upload_url.replace(/\{[^}]+\}$/, '');
+
+            for (const filePath of files) {
+              const name = path.basename(filePath);
+              const size = fs.statSync(filePath).size;
+              const uploadUrl = `${uploadBase}?name=${encodeURIComponent(name)}`;
+              let lastErr = null;
+              for (let attempt = 1; attempt <= 3; attempt++) {
+                try {
+                  const { data: assets } = await github.rest.repos.listReleaseAssets({
+                    owner, repo, release_id, per_page: 100,
+                  });
+                  const old = assets.find((a) => a.name === name);
+                  if (old) {
+                    try {
+                      await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: old.id });
+                    } catch (delErr) {
+                      if (delErr.status !== 404) throw delErr;
+                    }
+                  }
+                  const res = await fetch(uploadUrl, {
+                    method: 'POST',
+                    headers: {
+                      authorization: `Bearer ${process.env.GH_TOKEN}`,
+                      accept: 'application/vnd.github+json',
+                      'content-type': 'application/octet-stream',
+                      'content-length': String(size),
+                    },
+                    body: Readable.toWeb(fs.createReadStream(filePath)),
+                    duplex: 'half',
+                  });
+                  if (!res.ok) {
+                    const txt = await res.text();
+                    throw new Error(`HTTP ${res.status} uploading ${name}: ${txt.slice(0, 500)}`);
+                  }
+                  core.info(`Uploaded ${name} (${size} bytes)`);
+                  lastErr = null;
+                  break;
+                } catch (err) {
+                  lastErr = err;
+                  core.warning(`Attempt ${attempt}/3 failed for ${name}: ${err.message}`);
+                  if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 5000));
+                }
+              }
+              if (lastErr) throw lastErr;
+            }
+
+  release:
+    needs: [resolve, build]
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fetch uploaded release assets metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.resolve.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" \
+            | jq '[.[][]]' > assets.json
+          jq -e 'length > 0' assets.json >/dev/null
+
+      - name: Fetch upstream release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh api "repos/l0ng-ai/openidea/releases/tags/${UPSTREAM_TAG}" --jq .body > upstream-notes.md \
+            || echo '_上游未发布 Release Notes。_' > upstream-notes.md
+
+      - name: Render release notes
+        run: |
+          set -euo pipefail
+          python3 scripts/render-release-notes.py \
+            --template release/notes-template.md \
+            --out release-notes.md \
+            --assets-json assets.json \
+            --upstream-body upstream-notes.md \
+            --app-id openidea \
+            --display-name OpenIDEA \
+            --version "${{ needs.resolve.outputs.version }}" \
+            --upstream-url "https://github.com/l0ng-ai/openidea/releases/tag/${{ needs.resolve.outputs.tag }}" \
+            --upstream-tag "${{ needs.resolve.outputs.tag }}" \
+            --runtime "libwebkit2gtk-4.0-37 (2.38.x), GTK3, libsoup2.4, system Node.js (unpinned)" \
+            --install-file release/apps/openidea/install.md \
+            --diff-file release/apps/openidea/diff.md \
+            --check-file release/apps/openidea/check.md \
+            --run-id "$GITHUB_RUN_ID" \
+            --commit "$GITHUB_SHA"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.resolve.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          TITLE="OpenIDEA ${{ needs.resolve.outputs.version }} (Kylin V10 / glibc 2.31)"
+          jq -n \
+            --arg name "$TITLE" \
+            --rawfile body release-notes.md \
+            '{name: $name, body: $body, draft: false, make_latest: "false"}' \
+            | gh api -X PATCH "repos/${GH_REPO}/releases/${RELEASE_ID}" --input - --silent
+
+  cleanup-handoff:
+    name: Cleanup handoff cache
+    needs: [build-web, build]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete temporary web dist cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache delete "openidea-web-dist-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --ref "$GITHUB_REF" --repo "$GITHUB_REPOSITORY" || true

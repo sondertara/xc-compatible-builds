@@ -1,0 +1,28 @@
+# OpenIDEA is adapted via the MyGO WebKitGTK 4.0 desktop shell + upstream's
+# official fully-static musl openidea-server --web backend (native Web IDE mode)
+# + a Safari 15.4 frontend build with color-mix() lowered for WebKitGTK 2.38,
+# built by .github/workflows/openidea-compat.yml (not app-build.yml).
+#
+# Why not Tauri 2 (app-build.yml):
+# The upstream desktop AppImage links libwebkit2gtk-4.1 and needs GLIBC 2.35,
+# whereas OpenIDEA already ships a fully-static musl web server and a
+# Safari 15.4-targeted web frontend. The MyGO sidecar (CGO_ENABLED=0 pure Go,
+# purego dlopen against Kylin V10's system GTK3 + WebKitGTK 4.0 2.38.x) hosts
+# it natively, and the bundle also carries Kylin-native language servers
+# (rebuilt java-analyzer / sqls / lemminx, static gopls / delve / taplo / marksman / shellcheck,
+# js-debug DAP adapter,
+# bundled Node 20 JS language servers and Python tools).
+app_id: openidea
+upstream_repo: l0ng-ai/openidea
+display_name: OpenIDEA
+build_type: mygo-sidecar
+workflow: openidea-compat.yml
+
+container_image: "ubuntu:20.04"
+container_image_arm64: ""
+
+build_deps: >
+  libwebkit2gtk-4.0-dev libgtk-3-dev pkg-config binutils file python3 python3-pip
+  xvfb dbus-x11 xauth fonts-noto-cjk libayatana-appindicator3-1
+
+artifact_name: "OpenIDEA-{version}-linux-{arch}-installer.tar.gz"
