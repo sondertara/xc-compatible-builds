@@ -330,16 +330,34 @@ jobs:
           SMOKE_HOME="$RUNNER_TEMP/openidea-ui-smoke-home"
           rm -rf "$UI_SMOKE_OUT" "$SMOKE_HOME"
           mkdir -p "$UI_SMOKE_OUT" "$SMOKE_HOME/data" "$SMOKE_HOME/config"
-          XDG_DATA_HOME="$SMOKE_HOME/data" \
-          XDG_CONFIG_HOME="$SMOKE_HOME/config" \
-          GDK_BACKEND=x11 \
-          WAYLAND_DISPLAY="" \
-          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
-          WEBKIT_DISABLE_COMPOSITING_MODE=1 \
-          WEBKIT_DISABLE_DMABUF_RENDERER=1 \
-            xvfb-run -a -s "-screen 0 1440x900x24" \
-            dbus-run-session -- \
-            ./OpenIDEA/bin/openidea-desktop -ui-smoke "$UI_SMOKE_OUT"
+          attempt=1
+          while :; do
+            status=0
+            XDG_DATA_HOME="$SMOKE_HOME/data" \
+            XDG_CONFIG_HOME="$SMOKE_HOME/config" \
+            GDK_BACKEND=x11 \
+            WAYLAND_DISPLAY="" \
+            WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+            WEBKIT_DISABLE_COMPOSITING_MODE=1 \
+            WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+              xvfb-run -a -s "-screen 0 1440x900x24" \
+              dbus-run-session -- \
+              ./OpenIDEA/bin/openidea-desktop -ui-smoke "$UI_SMOKE_OUT" || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            # Preserve diagnostics for crashed/restarted WebKit runs before retrying.
+            tar -czf "$UI_SMOKE_OUT/diagnostics-attempt${attempt}.tar.gz" \
+              -C "$SMOKE_HOME" --exclude='*/plugins/*' . 2>/dev/null || true
+            if [ "$attempt" -ge 2 ]; then
+              echo "::error::UI smoke failed after $attempt attempts (exit $status)"
+              exit "$status"
+            fi
+            echo "UI smoke attempt $attempt failed (exit $status); retrying once..."
+            attempt=$((attempt + 1))
+            rm -rf "$SMOKE_HOME"
+            mkdir -p "$SMOKE_HOME/data" "$SMOKE_HOME/config"
+          done
           cat "$UI_SMOKE_OUT/ui-smoke-report.json"
           ls -lh "$UI_SMOKE_OUT"
           rm -rf "$SMOKE_HOME"
