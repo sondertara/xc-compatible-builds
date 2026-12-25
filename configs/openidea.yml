@@ -10,7 +10,7 @@
 # purego dlopen against Kylin V10's system GTK3 + WebKitGTK 4.0 2.38.x) hosts
 # it natively, and the bundle also carries Kylin-native language servers
 # (rebuilt java-analyzer / sqls / lemminx, static gopls / delve / taplo / marksman / shellcheck,
-# js-debug DAP adapter,
+# js-debug DAP adapter, 28 pinned offline wasm plugins sealed via OPENIDEA_PLUGINS_DIR,
 # bundled Node 20 JS language servers and Python tools).
 app_id: openidea
 upstream_repo: l0ng-ai/openidea

@@ -17,6 +17,8 @@ tar -xzf OpenIDEA-{{VERSION}}-linux-<arch>-installer.tar.gz
 
 **已内置的 SQL / Shell / 调试能力**：`sqls 0.2.48`（SQL 补全/诊断）、`shellcheck 0.12.0`（`bash-language-server` 的 Shell 诊断）、`js-debug 1.151.0`（浏览器/Node JavaScript 调试适配器，通过系统 PATH 的 `node` 启动）；如只使用 Oracle，sqls 的 Oracle 驱动已随 cgo 编译进包。
 
+**内置离线插件（wasm）**：随包附带 28 个离线 OpenIDEA 插件（Spring Boot/Web/Beans、JPQL、MyBatis、P3C、google-java-format、Maven Helper、`.env`/`.properties`/OpenAPI/`.ignore`、JSON/YAML/TOML 工具、Markdown Formatter/Markdawn、Mermaid、Color Lens、Go 接口跳转/中文文档/Endpoints、React Snippets、Prettier 等）。首次启动会自动播种到 `OPENIDEA_PLUGINS_DIR`（默认 `~/.local/share/com.openidea.desktop/data/plugins`；可设该环境变量覆盖，覆盖时不播种、不覆盖已有插件），并在 IDE 内逐个确认权限后启用；无需访问插件市场。
+
 **便携运行（不写桌面项）**
 
 ```bash

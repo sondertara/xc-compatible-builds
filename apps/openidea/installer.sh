@@ -8,6 +8,7 @@
 #   <XDG_DATA_HOME>/com.openidea.desktop/app/libexec/openidea-server
 #   <XDG_DATA_HOME>/com.openidea.desktop/app/share/openidea/dist
 #   <XDG_DATA_HOME>/com.openidea.desktop/app/share/openidea/tools
+#   <XDG_DATA_HOME>/com.openidea.desktop/app/share/openidea/plugins   (seeded on first launch into dataDir/plugins)
 #   <XDG_DATA_HOME>/applications/OpenIDEA.desktop
 #   <XDG_DATA_HOME>/com.openidea.desktop/uninstall
 #

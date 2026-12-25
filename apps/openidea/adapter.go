@@ -29,11 +29,13 @@ const (
 
 // Options configures how the OpenIDEA desktop adapter resolves paths and launches openidea-server.
 type Options struct {
-	BackendPath string
-	StaticDir   string
-	DataDir     string
-	ToolsDir    string
-	Project     string
+	BackendPath       string
+	StaticDir         string
+	DataDir           string
+	ToolsDir          string
+	Project           string
+	PluginsDir        string
+	BundledPluginsDir string
 }
 
 // Adapter wraps the upstream static musl openidea-server --web backend under shared/mygo-sidecar.
@@ -94,6 +96,17 @@ func (a *Adapter) Prepare(_ context.Context, port int) (*sidecar.BackendSpec, er
 
 	toolsDir := ResolveToolsDir(a.opts.ToolsDir, exeDir)
 
+	pluginsDir, managePlugins, err := ResolvePluginsDir(a.opts.PluginsDir, dataDir)
+	if err != nil {
+		return nil, err
+	}
+	if managePlugins {
+		bundledPluginsDir := ResolveBundledPluginsDir(a.opts.BundledPluginsDir, exeDir)
+		if err := SeedBundledPlugins(bundledPluginsDir, pluginsDir); err != nil {
+			return nil, fmt.Errorf("seed bundled plugins: %w", err)
+		}
+	}
+
 	project, err := ResolveProject(a.opts.Project)
 	if err != nil {
 		return nil, err
@@ -139,6 +152,7 @@ func (a *Adapter) Prepare(_ context.Context, port int) (*sidecar.BackendSpec, er
 	if toolsDir != "" {
 		overrides["OPENIDEA_TOOLS_DIR"] = toolsDir
 	}
+	overrides["OPENIDEA_PLUGINS_DIR"] = pluginsDir
 
 	return &sidecar.BackendSpec{
 		BinaryPath:   backendPath,
@@ -377,6 +391,135 @@ func ResolveToolsDir(explicit, exeDir string) string {
 		}
 	}
 	return ""
+}
+
+// ResolvePluginsDir resolves the directory exposed as OPENIDEA_PLUGINS_DIR. An
+// explicit option or an existing OPENIDEA_PLUGINS_DIR environment variable is
+// respected as user-managed (manage=false). Otherwise a writable per-app
+// plugins directory is created under dataDir and manage=true tells Prepare to
+// seed bundled offline plugins into it.
+func ResolvePluginsDir(explicit, dataDir string) (string, bool, error) {
+	if explicit != "" {
+		dir, err := filepath.Abs(explicit)
+		if err != nil {
+			return "", false, fmt.Errorf("resolve OPENIDEA_PLUGINS_DIR: %w", err)
+		}
+		return dir, false, nil
+	}
+	if env := strings.TrimSpace(os.Getenv("OPENIDEA_PLUGINS_DIR")); env != "" {
+		dir, err := filepath.Abs(env)
+		if err != nil {
+			return "", false, fmt.Errorf("resolve OPENIDEA_PLUGINS_DIR env: %w", err)
+		}
+		return dir, false, nil
+	}
+	if dataDir == "" {
+		return "", false, errors.New("data directory is empty")
+	}
+	dir := filepath.Join(dataDir, "plugins")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", false, fmt.Errorf("create plugins directory %s: %w", dir, err)
+	}
+	return dir, true, nil
+}
+
+// ResolveBundledPluginsDir returns the bundled offline plugin tree shipped
+// next to the desktop layout (<exeDir>/../share/openidea/plugins), or "" when
+// absent.
+func ResolveBundledPluginsDir(explicit, exeDir string) string {
+	var candidates []string
+	if explicit != "" {
+		candidates = append(candidates, explicit)
+	}
+	if env := strings.TrimSpace(os.Getenv("OPENIDEA_BUNDLED_PLUGINS_DIR")); env != "" {
+		candidates = append(candidates, env)
+	}
+	if exeDir != "" {
+		candidates = append(candidates, filepath.Join(exeDir, "..", "share", "openidea", "plugins"))
+	}
+	for _, c := range candidates {
+		abs, err := filepath.Abs(c)
+		if err != nil {
+			continue
+		}
+		if info, err := os.Stat(abs); err == nil && info.IsDir() {
+			return abs
+		}
+	}
+	return ""
+}
+
+// SeedBundledPlugins copies bundled offline plugins into targetDir without
+// overwriting any plugin id that already exists there (preserving user
+// installs, versions and grants). Each bundled plugin uses the installed
+// layout <id>/<version>/... plus an active pointer file.
+func SeedBundledPlugins(bundledDir, targetDir string) error {
+	if bundledDir == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(bundledDir)
+	if err != nil {
+		return fmt.Errorf("read bundled plugins %s: %w", bundledDir, err)
+	}
+	if err := os.MkdirAll(targetDir, 0o755); err != nil {
+		return fmt.Errorf("create plugins directory %s: %w", targetDir, err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() || strings.HasPrefix(name, ".") {
+			continue
+		}
+		dest := filepath.Join(targetDir, name)
+		if _, err := os.Stat(dest); err == nil {
+			// Already installed (or user managed): never overwrite.
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("inspect installed plugin %s: %w", dest, err)
+		}
+		src := filepath.Join(bundledDir, name)
+		if err := copyPluginTree(src, dest); err != nil {
+			_ = os.RemoveAll(dest)
+			return fmt.Errorf("seed plugin %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func copyPluginTree(src, dst string) error {
+	info, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("symlink not allowed in bundled plugin: %s", src)
+	}
+	if info.IsDir() {
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			return err
+		}
+		entries, err := os.ReadDir(src)
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if err := copyPluginTree(filepath.Join(src, entry.Name()), filepath.Join(dst, entry.Name())); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("unsupported bundled plugin file type: %s", src)
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	perm := info.Mode().Perm()
+	if perm == 0 {
+		perm = 0o644
+	}
+	return os.WriteFile(dst, data, perm)
 }
 
 // ResolveProject resolves the optional initial workspace directory.

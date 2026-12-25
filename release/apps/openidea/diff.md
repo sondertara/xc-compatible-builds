@@ -11,3 +11,5 @@
   - **前端/配置**：`vtsls`、`typescript-language-server`、`typescript 6.0.3`、`eslint`/`css`/`html`/`json` server、`Biome 2.6.12`、`oxlint 1.99.0`、Vue / Tailwind / Svelte、`yaml-language-server`、Bash、Dockerfile；
   - **文档**：`marksman`、`taplo 0.10.0`。
 - 通过 MyGO 预加载脚本注入 JavaScriptCore 2.38 缺失的 ES2023/ES2024 垫片（`toSorted`、`toReversed`、`toSpliced`、`with`、`Object.groupBy`、`Map.groupBy`、`Promise.withResolvers`）。
+
+- **离线 OpenIDEA wasm 插件**：随包内置 28 个固定版本、校验 SHA-256 的离线插件（Java/Spring/MyBatis、Go、配置/JSON/Markdown/API、React/Prettier 等，清单见仓库 `apps/openidea/plugins.tsv`）；适配器默认把 `OPENIDEA_PLUGINS_DIR` 设为 `<dataDir>/plugins` 并在首次启动播种，已有插件不覆盖；首次启用时在 IDE 内确认一次插件权限。

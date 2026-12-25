@@ -5,7 +5,8 @@ name: OpenIDEA Kylin compat (glibc 2.31 / WebKitGTK 4.0)
 # frontend build with color-mix() lowered for WebKitGTK 2.38, and ships a
 # Kylin-native LSP tool tree (rebuilt java-analyzer, sqls & lemminx, static
 # gopls/delve/taplo/marksman/shellcheck, npm JS language servers using the
-# target machine's Node.js from PATH, js-debug DAP adapter, Python debugpy/ruff).
+# target machine's Node.js from PATH, js-debug DAP adapter, Python debugpy/ruff)
+# plus 28 pinned offline OpenIDEA wasm plugins seeded via OPENIDEA_PLUGINS_DIR.
 # Scheduled upstream checks are centralized in .github/workflows/upstream-watch.yml.
 
 on:
@@ -189,7 +190,7 @@ jobs:
           set -euo pipefail
           apt-get -o Acquire::Retries=3 update -qq
           apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-            ca-certificates curl git file binutils python3 python3-pip xz-utils \
+            ca-certificates curl git file binutils python3 python3-pip xz-utils unzip \
             pkg-config zstd libwebkit2gtk-4.0-dev libgtk-3-dev \
             libayatana-appindicator3-1 xvfb dbus-x11 xauth fonts-noto-cjk
 
@@ -292,6 +293,9 @@ jobs:
           chmod 755 "$NATIVE_DIR/java-analyzer" "$NATIVE_DIR/sqls" "$NATIVE_DIR/lemminx" 2>/dev/null || true
           ./apps/openidea/scripts/build-lsp-tools.sh "$GITHUB_WORKSPACE/OpenIDEA/share/openidea/tools" "$NATIVE_DIR"
 
+      - name: Bundle offline OpenIDEA wasm plugins
+        run: ./apps/openidea/scripts/bundle-plugins.sh "$GITHUB_WORKSPACE/OpenIDEA/share/openidea/plugins"
+
       - name: Verify binary ABI, live smoke test & JS/CSS compat
         run: |
           set -euo pipefail
@@ -309,6 +313,10 @@ jobs:
           mkdir -p "$SMOKE_XDG/data" "$SMOKE_XDG/config"
           XDG_DATA_HOME="$SMOKE_XDG/data" XDG_CONFIG_HOME="$SMOKE_XDG/config" \
             ./OpenIDEA/bin/openidea-desktop -smoke-test
+          # Plugins must be seeded into the default OPENIDEA_PLUGINS_DIR (dataDir/plugins).
+          test -f "$SMOKE_XDG/data/com.openidea.desktop/data/plugins/aritti.ignore/active"
+          test -f "$SMOKE_XDG/data/com.openidea.desktop/data/plugins/awmirs.markdawn/0.2.1/plugin.toml"
+          test -f "$SMOKE_XDG/data/com.openidea.desktop/data/plugins/pojokcodeid.react-snippets/0.1.0/plugin.toml"
           rm -rf "$SMOKE_XDG"
 
           # 3. WebKitGTK 2.38 / JSC 2.38 hard gate (JS parse blockers + zero unguarded CSS).
@@ -367,6 +375,7 @@ jobs:
               ~/.local/share/com.openidea.desktop/app/libexec/openidea-server
               ~/.local/share/com.openidea.desktop/app/share/openidea/dist/
               ~/.local/share/com.openidea.desktop/app/share/openidea/tools/
+              ~/.local/share/com.openidea.desktop/app/share/openidea/plugins/
               ~/.local/share/applications/OpenIDEA.desktop
               ~/.local/share/com.openidea.desktop/uninstall
 
@@ -384,6 +393,30 @@ jobs:
                       Vue, Tailwind, Svelte, YAML, Bash, Dockerfile
               Docs:   marksman, taplo; Shell lint: shellcheck 0.12.0 (static)
               Debug:  js-debug 1.151.0 (Node DAP adapter, uses PATH node)
+
+          Bundled offline OpenIDEA plugins (28, wasm, pinned SHA-256 in plugins.tsv):
+              Java/Spring:  aritti.spring-boot, aritti.spring-web, aritti.spring-beans,
+                            acoradd.jpql, allon2.mybatis-helper, alivop.p3c,
+                            aliang.google-java-format, ruyimg.maven-helper,
+                            edc.spring-config-converter, yuhanggit.generate-all-setter,
+                            io.github.barrywang.arthas
+              Go:           allen.goto-interface, woshijxh.go-chinese-document,
+                            norosaroyan.go-assistant, norosaroyan.go-endpoints
+              Config/tools: aritti.ignore, aritti.dotenv, aritti.properties, aritti.openapi,
+                            io.github.barrywang.ittools, jiusi.json-smith,
+                            igallart.markdown-formatter, haiyoucuv.mermaid-studio,
+                            sengitwang.color-lens, litexplorer.restful-toolkit
+              Frontend:     pojokcodeid.react-snippets, fjb-za.prettier
+              Docs:         awmirs.markdawn
+
+          Plugins are seeded on first launch into the writable plugins directory
+          (OPENIDEA_PLUGINS_DIR):
+              default: ~/.local/share/com.openidea.desktop/data/plugins
+              override: set OPENIDEA_PLUGINS_DIR to an absolute path; seeding is
+                        skipped and the existing plugins are used as-is.
+          First launch prompts once per plugin to approve declared permissions;
+          approve to activate. Existing plugin ids in that directory are never
+          overwritten by bundled seeds.
 
           Requirements:
               glibc >= 2.31
@@ -430,9 +463,14 @@ jobs:
           test -x "$INSTALLED/share/openidea/tools/bin/js-debug-adapter"
           test -f "$INSTALLED/share/openidea/tools/js-debug/js-debug/src/dapDebugServer.js"
           test -x "$INSTALLED/share/openidea/tools/bin/lemminx"
+          test -f "$INSTALLED/share/openidea/plugins/aritti.ignore/active"
+          test -f "$INSTALLED/share/openidea/plugins/awmirs.markdawn/0.2.1/plugin.toml"
+          test -f "$INSTALLED/share/openidea/plugins/pojokcodeid.react-snippets/0.1.0/plugin.toml"
+          test "$(find "$INSTALLED/share/openidea/plugins" -mindepth 1 -maxdepth 1 -type d ! -name '.*' | wc -l)" -eq 28
           test -f "$INSTALL_HOME/.local/share/applications/OpenIDEA.desktop"
           HOME="$INSTALL_HOME" XDG_DATA_HOME="$INSTALL_HOME/.local/share" \
             "$INSTALLED/bin/openidea-desktop" -smoke-test
+          test -f "$INSTALL_HOME/.local/share/com.openidea.desktop/data/plugins/aritti.ignore/active"
           HOME="$INSTALL_HOME" XDG_DATA_HOME="$INSTALL_HOME/.local/share" \
             ./installer-stage/installer --uninstall --quiet
           test ! -e "$INSTALLED"

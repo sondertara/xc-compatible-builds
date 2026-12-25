@@ -56,6 +56,25 @@ OpenIDEA 上游桌面 AppImage 依赖 `libwebkit2gtk-4.1` 且要求 `GLIBC_2.35`
 
 说明：`java-analyzer` 是 OpenIDEA 的**主 Java 服务器**（Rust 实现、无需 JVM），`jdtls` 仅作为 fallback；`lemminx` 替换上游需 2.34 的 GraalVM 原生版；`java-debug` / `lombok` 由 OpenIDEA 内置 jar 自带，无需网络。
 
+## 离线 OpenIDEA 插件（wasm，非 LSP）
+
+`plugins.tsv` 固定 28 个与主力栈相关、纯离线可用的插件，构建时执行 `bundle-plugins.sh` 打包进 `share/openidea/plugins/`（约 26.5 MiB 包体）：
+
+| 领域 | 插件 |
+|---|---|
+| Java / Spring / MyBatis | `aritti.spring-boot`、`aritti.spring-web`、`aritti.spring-beans`、`acoradd.jpql`、`allon2.mybatis-helper`、`alivop.p3c`、`aliang.google-java-format`、`ruyimg.maven-helper`、`edc.spring-config-converter`、`yuhanggit.generate-all-setter`、`io.github.barrywang.arthas` |
+| Go | `allen.goto-interface`、`woshijxh.go-chinese-document`、`norosaroyan.go-assistant`、`norosaroyan.go-endpoints` |
+| 配置 / JSON / Markdown / API | `aritti.ignore`、`aritti.dotenv`、`aritti.properties`、`aritti.openapi`、`io.github.barrywang.ittools`、`jiusi.json-smith`、`igallart.markdown-formatter`、`haiyoucuv.mermaid-studio`、`sengitwang.color-lens`、`litexplorer.restful-toolkit`、`awmirs.markdawn` |
+| 前端 | `pojokcodeid.react-snippets`、`fjb-za.prettier` |
+
+运行方式：
+
+- **默认**：`Prepare` 设置 `OPENIDEA_PLUGINS_DIR=<dataDir>/plugins`（默认 `~/.local/share/com.openidea.desktop/data/plugins`），启动时把随包插件按 id 播种到这里；目标已存在同 id 的插件目录时**跳过不覆盖**（保留用户已装版本/配置/授权）。
+- **覆盖**：用户显式设置 `OPENIDEA_PLUGINS_DIR` 时按用户目录使用，且不播种随包插件。
+- 首个版本启动时 OpenIDEA 会对每个插件弹出一次权限确认（required/optional capabilities）；同意后插件启用，并由 IDE 计算 BLAKE3 `.package-hash` 写入插件目录与 `~/.local/share/.../plugins/grants.json`。
+- 纯内网不需要插件市场：已播种的插件直接出现在 `设置 › 插件`；升级换成更新版本时不会再改已有同 id 插件。
+- 没有打入通用 Python 专属插件（basedpyright/ruff/debugpy 已覆盖）；如项目使用 Django 再单独加 `comunidad.django-tools`/`zenon.django-orm-lsp`。
+
 ## 本地验证
 
 ```bash
