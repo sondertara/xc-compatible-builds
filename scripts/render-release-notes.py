@@ -10,6 +10,11 @@ import argparse
 import json
 from pathlib import Path
 
+# GitHub rejects release bodies longer than 125,000 characters (HTTP 422).
+# Keep a generous margin for the shared template and app notes.
+MAX_RELEASE_BODY_CHARS = 125_000
+MAX_UPSTREAM_BODY_CHARS = 100_000
+
 
 def read(path: Path) -> str:
     return path.read_text(encoding="utf-8").strip()
@@ -74,6 +79,11 @@ def main() -> None:
         upstream = read(args.upstream_body)
     if not upstream:
         upstream = "_上游未发布 Release Notes。_"
+    if len(upstream) > MAX_UPSTREAM_BODY_CHARS:
+        upstream = (
+            upstream[:MAX_UPSTREAM_BODY_CHARS].rstrip()
+            + "\n\n> 上游 Release Notes 过长，已截断；完整内容见上游发布页。"
+        )
 
     mapping = {
         "APP_ID": args.app_id,
@@ -114,6 +124,11 @@ def main() -> None:
     text = text.rstrip() + "\n\n<!-- compat-release " + json.dumps(
         provenance, ensure_ascii=False, separators=(",", ":")
     ) + " -->\n"
+
+    if len(text) > MAX_RELEASE_BODY_CHARS:
+        raise SystemExit(
+            f"rendered release notes are {len(text)} chars, exceeding GitHub limit {MAX_RELEASE_BODY_CHARS}"
+        )
 
     args.out.write_text(text, encoding="utf-8")
     print(f"wrote {args.out} ({len(text)} bytes)")
