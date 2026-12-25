@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "repository": "sondertara/xc-compatible-builds",
-  "latest_release_at": "2026-12-23T08:18:25Z",
+  "latest_release_at": "2026-12-25T04:31:40Z",
   "apps": [
     {
       "id": "dbx",
@@ -313,6 +313,32 @@
           "OmpGUI-1.7.2-linux-arm64-installer.tar.gz",
           "OmpGUI-1.7.2-linux-arm64-kylin.tar.gz",
           "SHA256SUMS.txt"
+        ]
+      }
+    },
+    {
+      "id": "openidea",
+      "display_name": "OpenIDEA",
+      "versions": [
+        {
+          "version": "0.1.63",
+          "tag": "openidea-v0.1.63",
+          "published_at": "2026-12-25T04:31:40Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/openidea-v0.1.63"
+        }
+      ],
+      "latest": {
+        "version": "0.1.63",
+        "tag": "openidea-v0.1.63",
+        "published_at": "2026-12-25T04:31:40Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/openidea-v0.1.63",
+        "assets": [
+          "OpenIDEA-0.1.63-linux-aarch64-installer.tar.gz",
+          "OpenIDEA-0.1.63-linux-aarch64-kylin.tar.gz",
+          "OpenIDEA-0.1.63-linux-amd64-installer.tar.gz",
+          "OpenIDEA-0.1.63-linux-amd64-kylin.tar.gz",
+          "SHA256SUMS-aarch64.txt",
+          "SHA256SUMS-amd64.txt"
         ]
       }
     }
