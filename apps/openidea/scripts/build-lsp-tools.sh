@@ -115,9 +115,12 @@ chmod 755 "$OUT_DIR/bin/js-debug-adapter"
 node --check "$OUT_DIR/js-debug/js-debug/src/dapDebugServer.js"
 
 echo "== Kylin-native binaries: java-analyzer, sqls, lemminx =="
+# Note: GitHub artifact archives may reset file modes to 0644, so check for a
+# regular file (not -x) and chmod after copying.
 for name in java-analyzer sqls lemminx; do
-    if [ ! -x "$NATIVE_DIR/$name" ]; then
+    if [ ! -f "$NATIVE_DIR/$name" ]; then
         echo "::error::missing native binary $NATIVE_DIR/$name" >&2
+        ls -la "$NATIVE_DIR" >&2 || true
         exit 1
     fi
     cp "$NATIVE_DIR/$name" "$OUT_DIR/bin/$name"

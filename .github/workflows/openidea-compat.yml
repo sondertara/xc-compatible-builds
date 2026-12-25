@@ -282,7 +282,15 @@ jobs:
           path: openidea-lsp-native
 
       - name: Assemble bundled Kylin LSP tool tree
-        run: ./apps/openidea/scripts/build-lsp-tools.sh "$GITHUB_WORKSPACE/OpenIDEA/share/openidea/tools" "$GITHUB_WORKSPACE/openidea-lsp-native"
+        run: |
+          set -euo pipefail
+          NATIVE_JAR="$(find "$GITHUB_WORKSPACE/openidea-lsp-native" -type f -name java-analyzer | head -n1)"
+          test -n "$NATIVE_JAR"
+          NATIVE_DIR="$(dirname "$NATIVE_JAR")"
+          echo "Native artifact dir: $NATIVE_DIR"
+          ls -la "$NATIVE_DIR"
+          chmod 755 "$NATIVE_DIR/java-analyzer" "$NATIVE_DIR/sqls" "$NATIVE_DIR/lemminx" 2>/dev/null || true
+          ./apps/openidea/scripts/build-lsp-tools.sh "$GITHUB_WORKSPACE/OpenIDEA/share/openidea/tools" "$NATIVE_DIR"
 
       - name: Verify binary ABI, live smoke test & JS/CSS compat
         run: |
