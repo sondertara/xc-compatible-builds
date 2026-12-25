@@ -46,7 +46,21 @@ while IFS=$'\t' read -r id version sha256 url _rest; do
 
     pkg="$WORK_DIR/$id-$version.oiplugin"
     echo "Fetching $id $version ..."
-    curl -fsSL --retry 4 --retry-delay 5 --retry-all-errors -o "$pkg" "$url"
+    fetched=0
+    for attempt in 1 2 3 4; do
+        if curl -fsSL --connect-timeout 20 --max-time 300 -o "$pkg" "$url"; then
+            fetched=1
+            break
+        fi
+        if [ "$attempt" -lt 4 ]; then
+            echo "  download attempt $attempt failed; retrying in 5s..." >&2
+            sleep 5
+        fi
+    done
+    if [ "$fetched" -ne 1 ]; then
+        echo "::error::failed to download $id $version from $url" >&2
+        exit 1
+    fi
     printf '%s  %s\n' "$sha256" "$pkg" | sha256sum -c - >/dev/null
 
     listing="$(unzip -Z1 "$pkg")"
