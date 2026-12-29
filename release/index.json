@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "repository": "sondertara/xc-compatible-builds",
-  "latest_release_at": "2026-12-29T04:35:17Z",
+  "latest_release_at": "2026-12-29T04:43:46Z",
   "apps": [
     {
       "id": "dbx",
@@ -160,6 +160,12 @@
       "display_name": "ThinkRail",
       "versions": [
         {
+          "version": "0.6.2",
+          "tag": "thinkrail-v0.6.2",
+          "published_at": "2026-12-29T04:43:46Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/thinkrail-v0.6.2"
+        },
+        {
           "version": "0.5.0",
           "tag": "thinkrail-v0.5.0",
           "published_at": "2026-11-30T11:42:50Z",
@@ -173,17 +179,17 @@
         }
       ],
       "latest": {
-        "version": "0.5.0",
-        "tag": "thinkrail-v0.5.0",
-        "published_at": "2026-11-30T11:42:50Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/thinkrail-v0.5.0",
+        "version": "0.6.2",
+        "tag": "thinkrail-v0.6.2",
+        "published_at": "2026-12-29T04:43:46Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/thinkrail-v0.6.2",
         "assets": [
           "SHA256SUMS-aarch64.txt",
           "SHA256SUMS-amd64.txt",
-          "ThinkRail-0.5.0-linux-aarch64-installer.tar.gz",
-          "ThinkRail-0.5.0-linux-aarch64-kylin.tar.gz",
-          "ThinkRail-0.5.0-linux-amd64-installer.tar.gz",
-          "ThinkRail-0.5.0-linux-amd64-kylin.tar.gz"
+          "ThinkRail-0.6.2-linux-aarch64-installer.tar.gz",
+          "ThinkRail-0.6.2-linux-aarch64-kylin.tar.gz",
+          "ThinkRail-0.6.2-linux-amd64-installer.tar.gz",
+          "ThinkRail-0.6.2-linux-amd64-kylin.tar.gz"
         ]
       }
     },
