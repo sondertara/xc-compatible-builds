@@ -4,7 +4,7 @@ ThinkRail 上游直接发布预编译应用目录树。本适配方案保留上�
 
 ## 目录结构与职责
 
-- `electrobun-2.0.5-webkit40.patch`（面向 Electrobun `2.0.5` `package/` 根目录）：
+- `electrobun-2.0.8-webkit40.patch`（面向 Electrobun `2.0.8` `package/` 根目录）：
   - 将 `4.1` 专属接口 `webkit_web_view_evaluate_javascript` 替换为 `webkit_web_view_run_javascript`；
   - 将 4 处 `g_memdup2` 替换为 `g_memdup`（兼容 `glib 2.64`）；
   - 适配 `libsoup-2.4` Cookie 过期时间结构（`SoupDate` 替代 `GDateTime`）。
@@ -24,4 +24,4 @@ ThinkRail 上游直接发布预编译应用目录树。本适配方案保留上�
 
 1. 若上游升级了 Electrobun 版本，同步更新 `.github/workflows/thinkrail-compat.yml` 中的 `electrobun_version`（及对应的 CEF 版本号）。
 2. 基于新版 `package/src/native/linux/nativeWrapper.cpp` 重新对齐补丁并命名为对应版本。
-3. 触发 CI 验证：流水线会自动核对官方全部 173 个 C 导出符号、零 `4.1` 符号残留、`NEEDED` 动态库依赖以及 `GLIBC <= 2.31` / `GLIBCXX <= 3.4.28` 上限。
+3. 触发 CI 验证：流水线会自动核对官方全部 C 导出符号、零 `4.1` 符号残留、`NEEDED` 动态库依赖以及 `GLIBC <= 2.31` / `GLIBCXX <= 3.4.28` 上限。
