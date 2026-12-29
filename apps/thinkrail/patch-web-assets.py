@@ -67,15 +67,17 @@ def patch_index(assets: Path) -> None:
     )
 
     # Class static block -> static field.  The field must be followed by ';'
-    # because the next token in the minified class body is '#e'.
-    replace_regex(
-        index,
-        r"static\{([A-Za-z_$][\w$]*)\(this,`OrderedDict`\)\}#e;",
-        lambda m: f"static __wk40={m.group(1)}(this,`OrderedDict`);#e;",
-        "OrderedDict static block",
-    )
-
+    # because the next token in the minified class body is '#e'.  Present in
+    # some upstream builds only; newer bundles initialize it elsewhere.
     text = index.read_text()
+    if "`OrderedDict`)}#e;" in text:
+        replace_regex(
+            index,
+            r"static\{([A-Za-z_$][\w$]*)\(this,`OrderedDict`\)\}#e;",
+            lambda m: f"static __wk40={m.group(1)}(this,`OrderedDict`);#e;",
+            "OrderedDict static block",
+        )
+        text = index.read_text()
     if "(?<=" in text or "(?<!" in text or "static{" in text:
         raise SystemExit(f"{index.name}: unsupported syntax still present")
 
