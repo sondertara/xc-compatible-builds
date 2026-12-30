@@ -5,7 +5,7 @@ OpenIDEA 上游桌面 AppImage 依赖 `libwebkit2gtk-4.1` 且要求 `GLIBC_2.35`
 - **`openidea-server --web`**：纯静态 `musl` 后端（`static-pie`，0 个 `GLIBC` 符号、无 `NEEDED`），自带完整 Web IDE 后端与认证；
 - **Safari 15.4 前端目标**：Vite `target: "safari15.4"` + `scripts/check-webkit.ts` 启动期 API 门禁，与 Kylin V10 的 WebKitGTK 2.38 同代。
 
-因此本适配复用 `shared/mygo-sidecar` 桌面壳（与 DBX / OmpWeb 同路线）：纯 Go 外壳 `dlopen` 系统 GTK3 + WebKitGTK 4.0，启动静态 `openidea-server`，前端以 Safari 15.4 构建并把 WebKit 2.38 不支持的 `color-mix()` 降级为兼容表达式。
+因此本适配复用 `shared/mygo-sidecar` 桌面壳（与 DBX 同路线）：纯 Go 外壳 `dlopen` 系统 GTK3 + WebKitGTK 4.0，启动静态 `openidea-server`，前端以 Safari 15.4 构建并把 WebKit 2.38 不支持的 `color-mix()` 降级为兼容表达式。
 
 ## 目录结构
 
