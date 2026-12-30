@@ -1,0 +1,119 @@
+name: OpenIDEA plugin pin refresh
+
+# Keeps apps/openidea/plugins.tsv current without making package builds
+# non-reproducible:
+#   - read the curated plugin IDs from the existing lockfile (allowlist);
+#   - resolve the newest stable, non-revoked version whose engines.openidea
+#     requirement matches the Plugin API of upstream OpenIDEA's latest release;
+#   - commit the refreshed id/version/sha256/url rows to main.
+#
+# Package builds (upstream-watch -> openidea-compat.yml) always consume this
+# lockfile and verify every package's SHA-256; they are still triggered only
+# when upstream OpenIDEA has a new release, so an already published
+# openidea-v<tag> release is never overwritten for a plugin-only refresh.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "OpenIDEA version/tag (e.g. 0.1.64 or v0.1.64); empty = latest stable"
+        required: false
+        default: ""
+        type: string
+      dry_run:
+        description: "只计算并输出变更，不提交锁文件"
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    - cron: "17 1 * * *"  # 每天 01:17 UTC（早于 upstream-watch 的 01:37）
+
+permissions:
+  contents: write
+
+concurrency:
+  group: openidea-plugins
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Resolve compatible plugin versions
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          python3 apps/openidea/scripts/resolve-plugins.py --self-test
+
+          TAG="${INPUT_VERSION:-}"
+          if [ -z "$TAG" ]; then
+            TAG="$(gh api repos/l0ng-ai/openidea/releases/latest --jq .tag_name)"
+          fi
+          if [[ "$TAG" != v* ]]; then
+            TAG="v$TAG"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+          python3 apps/openidea/scripts/resolve-plugins.py \
+            --manifest apps/openidea/plugins.tsv \
+            --openidea-tag "$TAG" \
+            --write
+
+          if git diff --quiet -- apps/openidea/plugins.tsv; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Plugin lockfile is already up to date for $TAG"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git --no-pager diff -- apps/openidea/plugins.tsv
+          fi
+
+          if [ "${INPUT_DRY_RUN:-false}" = "true" ]; then
+            git checkout -- apps/openidea/plugins.tsv
+          fi
+
+      - name: Commit refreshed plugin lockfile
+        if: steps.resolve.outputs.changed == 'true' && inputs.dry_run != true
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          for attempt in 1 2 3; do
+            echo "Commit/push attempt $attempt/3..."
+            git fetch origin main
+            git reset --hard origin/main
+            python3 apps/openidea/scripts/resolve-plugins.py \
+              --manifest apps/openidea/plugins.tsv \
+              --openidea-tag "$TAG" \
+              --write
+
+            if git diff --quiet -- apps/openidea/plugins.tsv; then
+              echo "Plugin lockfile already up to date on main; nothing to push."
+              exit 0
+            fi
+
+            git add apps/openidea/plugins.tsv
+            git commit -m "chore(openidea): refresh plugin pins for OpenIDEA ${TAG#v} [skip ci]"
+            if git push origin HEAD:main; then
+              echo "Pushed refreshed plugin lockfile for $TAG"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "::error::Failed to push refreshed plugin lockfile after 3 attempts" >&2
+          exit 1

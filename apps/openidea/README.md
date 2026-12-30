@@ -58,7 +58,7 @@ OpenIDEA 上游桌面 AppImage 依赖 `libwebkit2gtk-4.1` 且要求 `GLIBC_2.35`
 
 ## 离线 OpenIDEA 插件（wasm，非 LSP）
 
-`plugins.tsv` 固定 28 个与主力栈相关、纯离线可用的插件，构建时执行 `bundle-plugins.sh` 打包进 `share/openidea/plugins/`（约 26.5 MiB 包体）：
+`plugins.tsv` 是「精选插件白名单 + 版本/SHA-256 锁文件」，固定 28 个与主力栈相关、纯离线可用的插件；构建时执行 `bundle-plugins.sh` 从锁文件下载、校验 SHA-256 并打包进 `share/openidea/plugins/`（约 26.5 MiB 包体）：
 
 | 领域 | 插件 |
 |---|---|
@@ -75,6 +75,18 @@ OpenIDEA 上游桌面 AppImage 依赖 `libwebkit2gtk-4.1` 且要求 `GLIBC_2.35`
 - 纯内网不需要插件市场：已播种的插件直接出现在 `设置 › 插件`；升级换成更新版本时不会再改已有同 id 插件。
 - 没有打入通用 Python 专属插件（basedpyright/ruff/debugpy 已覆盖）；如项目使用 Django 再单独加 `comunidad.django-tools`/`zenon.django-orm-lsp`。
 
+插件版本自动维护：
+
+- `.github/workflows/openidea-plugins.yml` 每日 `01:17 UTC`（早于 `upstream-watch` 的 `01:37 UTC`）读取上游最新 OpenIDEA release tag 的 `crates/ide-plugin/src/runtime.rs` 中 `API_VERSION`，执行 `resolve-plugins.py` 从官方 `openidea-plugins` 索引中为白名单内每个插件选择**最新稳定、未撤销且 `engines.openidea` 兼容当前 API** 的版本，下载新包计算 archive SHA-256 后写回 `plugins.tsv` 并提交 `main`。
+- 构建阶段只读锁文件，不在打包时动态解析版本，保证同一 commit 可复现且所有包经过 SHA-256 校验；`upstream-watch` 仍只在出现新 OpenIDEA 版本时派发构建，不覆盖已发布的 `openidea-v<tag>` 资产。
+- 手动预览/刷新（不传 `--write` 只预览）：
+
+```bash
+python3 apps/openidea/scripts/resolve-plugins.py --self-test
+python3 apps/openidea/scripts/resolve-plugins.py --openidea-tag v0.1.64
+python3 apps/openidea/scripts/resolve-plugins.py --openidea-tag v0.1.64 --write
+```
+
 ## 本地验证
 
 ```bash
@@ -86,12 +98,15 @@ OpenIDEA 上游桌面 AppImage 依赖 `libwebkit2gtk-4.1` 且要求 `GLIBC_2.35`
 CGO_ENABLED=0 go build -trimpath -o /tmp/oid/bin/openidea-desktop ./apps/openidea/cmd/openidea-desktop
 /tmp/oid/bin/openidea-desktop -smoke-test
 
-# 前端兼容脚本自测
-python3 apps/openidea/scripts/patch-web-assets.py --self-test
-python3 apps/openidea/scripts/verify-web-compat.py --self-test
+ # 前端兼容脚本自测与插件锁文件解析
+ python3 apps/openidea/scripts/patch-web-assets.py --self-test
+ python3 apps/openidea/scripts/verify-web-compat.py --self-test
+ python3 apps/openidea/scripts/resolve-plugins.py --self-test
 ```
 
-## 构建流水线（`openidea-compat.yml`）
+ ## 构建流水线（`openidea-compat.yml`）
+
+插件锁文件刷新由独立工作流 `openidea-plugins.yml` 完成（见上节）；以下为应用本体构建流程。
 
 1. `resolve`：解析上游最新 Release（`l0ng-ai/openidea`），建立/复用 `openidea-<tag>` draft release；
 2. `build-web`：Node 22 + pnpm 11 构建并降级前端 → cache 交接 `openidea-web-dist.tar.gz`；

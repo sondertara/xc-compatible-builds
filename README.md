@@ -126,11 +126,13 @@
 | 工作流文件 | 职责说明 | 触发方式 |
 |------------|----------|----------|
 | `upstream-watch.yml` | 遍历 `configs/apps.yml` 比对上游最新 Release；若本仓尚无对应 `<id>-<tag>` 资产则自动派发构建 | 每日 `01:37 UTC` / 手动 / `push`（仅 Dry-Run） |
+| `openidea-plugins.yml` | 按上游 OpenIDEA 最新 Plugin API 解析最新兼容版插件，刷新并提交 `apps/openidea/plugins.tsv` 锁文件（不覆盖已发布 Release） | 每日 `01:17 UTC` / 手动 |
 | `release-index.yml` | 汇总全部 `<id>-v<semver>` Release，自动更新本页版本索引表与 `release/index.json` | 监听各应用构建完成（`workflow_run`） / 每日定时 / 手动 |
 | `dbx-compat.yml` | DBX（MyGO Sidecar + 官方静态 `dbx-web-bin` + WebKitGTK 4.0 前端降级与 UI 冒烟）构建发布 | 手动 / Upstream Watch 派发 |
 | `ompweb-compat.yml` | OmpWeb（MyGO Sidecar + 官方 `ompweb` + 内置 `ompweb-omp` + WebKitGTK 4.0 降级与 UI 冒烟）构建发布 | 手动 / Upstream Watch 派发 |
 | `ompgui-compat.yml` | OmpGUI（Electron 36 + Bazel Hermetic `glibc 2.17` `pi_natives` 重编与 Sidecar 解包审计）构建发布 | 手动 / Upstream Watch 派发 |
 | `gonavi-build.yml` | GoNavi（Go / Wails v2 + WebKitGTK 4.0）双架构编译发布 | 手动 / Upstream Watch 派发 |
+| `openidea-compat.yml` | OpenIDEA（MyGO Sidecar + 静态 `openidea-server` + WebKitGTK 4.0 前端降级 + 麒麟原生 LSP/离线插件）双架构发布 | 手动 / Upstream Watch 派发 |
 | `thinkrail-compat.yml` | ThinkRail（Electrobun `libNativeWrapper.so` WebKitGTK 4.0 重编与前端补丁）打包发布 | 手动 / Upstream Watch 派发 |
 | `app-build.yml` | 通用 Tauri 2 应用构建入口，读取 `configs/<id>.yml` 调用复用工作流 | 手动 / Upstream Watch 派发 |
 | `reusable-appimage.yml` | 可供本仓或外部仓库通过 `workflow_call` 复用的 Tauri 2 双架构构建流水线 | `workflow_call` |
