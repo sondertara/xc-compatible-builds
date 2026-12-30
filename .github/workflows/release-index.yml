@@ -2,9 +2,14 @@ name: Release index
 
 # GitHub Releases are a single chronological stream.  This workflow keeps a
 # per-application index (README table + release/index.json) up to date.
-# It listens to completed build workflows via `workflow_run` (decoupled from
-# each app's run so index pushes serialize in one global concurrency group on
-# `main`), and can also be run manually or on schedule.
+#
+# Triggers: each app release job explicitly runs `gh workflow run
+# release-index.yml` after publishing, because releases and workflow runs
+# started with the default GITHUB_TOKEN do not emit `release` or `workflow_run`
+# events (so upstream-watch-dispatched builds would otherwise never refresh the
+# index).  `workflow_run` still covers interactive dispatches; all triggers
+# serialize in one global concurrency group on `main`.  Can also be run manually
+# or on schedule.
 
 on:
   workflow_run:

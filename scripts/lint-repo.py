@@ -166,6 +166,67 @@ def lint_release_index_wiring(root: Path) -> list[str]:
     return errors
 
 
+def _effective_permissions(data: dict, job_def: dict) -> dict:
+    perms = job_def.get("permissions") if "permissions" in job_def else data.get("permissions")
+    return perms if isinstance(perms, dict) else {}
+
+
+def lint_release_index_dispatch_entry(label: str, text: str) -> list[str]:
+    """Release publishers must dispatch release-index.yml (GITHUB_TOKEN suppresses release/workflow_run cascades)."""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return []
+    if not isinstance(data, dict):
+        return []
+    jobs = data.get("jobs") or {}
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    if "make_latest" in text:
+        dispatchers = [
+            job_def
+            for job_def in jobs.values()
+            if isinstance(job_def, dict)
+            and any(
+                isinstance(step, dict)
+                and "gh workflow run release-index.yml" in str(step.get("run") or "")
+                for step in job_def.get("steps") or []
+            )
+        ]
+        if not dispatchers:
+            errors.append(
+                f"{label}: publishes releases but never runs 'gh workflow run release-index.yml' after publishing"
+            )
+        elif not any(_effective_permissions(data, job_def).get("actions") == "write" for job_def in dispatchers):
+            errors.append(f"{label}: release-index dispatch job needs 'actions: write' permission")
+
+    if "uses: ./.github/workflows/reusable-appimage.yml" in text:
+        callers = [
+            job_def
+            for job_def in jobs.values()
+            if isinstance(job_def, dict) and job_def.get("uses") == "./.github/workflows/reusable-appimage.yml"
+        ]
+        if callers and not any(_effective_permissions(data, job_def).get("actions") == "write" for job_def in callers):
+            errors.append(
+                f"{label}: caller of reusable-appimage.yml must grant 'actions: write' so its release job can dispatch release-index.yml"
+            )
+
+    return errors
+
+
+def lint_release_index_dispatch(root: Path) -> list[str]:
+    """Scan every workflow (except release-index.yml itself) for the release-index dispatch contract."""
+    wf_dir = root / ".github" / "workflows"
+    errors: list[str] = []
+    for path in sorted(list(wf_dir.glob("*.yml")) + list(wf_dir.glob("*.yaml"))):
+        if path.name == "release-index.yml":
+            continue
+        errors.extend(lint_release_index_dispatch_entry(str(path.relative_to(root)), path.read_text(encoding="utf-8")))
+    return errors
+
+
 def lint_installers(root: Path) -> list[str]:
     errors: list[str] = []
     for path in sorted((root / "apps").glob("*/installer.sh")):
@@ -197,6 +258,38 @@ def run_self_test() -> int:
     coupled_wf = "jobs:\n  index:\n    uses: ./.github/workflows/release-index.yml\n"
     assert lint_workflow_data("coupled.yml", coupled_wf), "Expected workflow_call to release-index.yml to fail"
 
+    bad_publisher = (
+        "jobs:\n  release:\n    permissions:\n      contents: write\n    steps:\n"
+        "      - run: |\n          echo \"{make_latest: false}\"\n"
+    )
+    assert lint_release_index_dispatch_entry("bad-publisher.yml", bad_publisher), (
+        "Expected release publisher without release-index dispatch to fail"
+    )
+    no_perm_publisher = (
+        "jobs:\n  release:\n    permissions:\n      contents: write\n    steps:\n"
+        "      - run: |\n          echo \"{make_latest: false}\"\n"
+        "          gh workflow run release-index.yml --ref main\n"
+    )
+    assert lint_release_index_dispatch_entry("no-perm.yml", no_perm_publisher), (
+        "Expected dispatch without actions: write to fail"
+    )
+    good_publisher = (
+        "jobs:\n  release:\n    permissions:\n      contents: write\n      actions: write\n    steps:\n"
+        "      - run: |\n          echo \"{make_latest: false}\"\n"
+        "          gh workflow run release-index.yml --ref main\n"
+    )
+    assert not lint_release_index_dispatch_entry("good-publisher.yml", good_publisher)
+
+    bad_caller = "jobs:\n  build:\n    permissions:\n      contents: write\n    uses: ./.github/workflows/reusable-appimage.yml\n"
+    assert lint_release_index_dispatch_entry("bad-caller.yml", bad_caller), (
+        "Expected reusable-appimage caller without actions: write to fail"
+    )
+    good_caller = (
+        "permissions:\n  contents: write\n  actions: write\njobs:\n  build:\n"
+        "    uses: ./.github/workflows/reusable-appimage.yml\n"
+    )
+    assert not lint_release_index_dispatch_entry("good-caller.yml", good_caller)
+
     print("lint-repo.py self-test passed")
     return 0
 
@@ -213,6 +306,7 @@ def main() -> int:
     errors.extend(lint_workflows(ROOT))
     errors.extend(lint_app_configs(ROOT))
     errors.extend(lint_release_index_wiring(ROOT))
+    errors.extend(lint_release_index_dispatch(ROOT))
     errors.extend(lint_installers(ROOT))
 
     if errors:

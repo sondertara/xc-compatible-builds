@@ -321,6 +321,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v5
 
@@ -378,3 +379,8 @@ jobs:
             '{name: $name, body: $body, draft: false, make_latest: "false"}' \
             | gh api -X PATCH "repos/${GH_REPO}/releases/${RELEASE_ID}" --input - --silent
           jq -r '.[].name' assets.json
+
+      - name: Trigger release index refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release-index.yml --ref main --repo "$GITHUB_REPOSITORY"

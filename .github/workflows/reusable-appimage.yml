@@ -419,6 +419,9 @@ jobs:
     needs: [resolve, build]
     if: needs.resolve.outputs.skipped != 'true' && needs.build.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
     steps:
       - name: Finalize Release
         env:
@@ -453,3 +456,8 @@ jobs:
           echo "✓ Uploaded:"
           gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" \
             | jq -r '[.[][]] | .[].name'
+
+      - name: Trigger release index refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release-index.yml --ref main --repo "$GITHUB_REPOSITORY"
