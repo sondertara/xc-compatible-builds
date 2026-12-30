@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "repository": "sondertara/xc-compatible-builds",
-  "latest_release_at": "2026-12-29T08:56:15Z",
+  "latest_release_at": "2026-12-30T02:52:20Z",
   "apps": [
     {
       "id": "dbx",
@@ -357,6 +357,12 @@
       "display_name": "OpenIDEA",
       "versions": [
         {
+          "version": "0.1.64",
+          "tag": "openidea-v0.1.64",
+          "published_at": "2026-12-30T02:52:20Z",
+          "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/openidea-v0.1.64"
+        },
+        {
           "version": "0.1.63",
           "tag": "openidea-v0.1.63",
           "published_at": "2026-12-25T04:31:40Z",
@@ -364,15 +370,15 @@
         }
       ],
       "latest": {
-        "version": "0.1.63",
-        "tag": "openidea-v0.1.63",
-        "published_at": "2026-12-25T04:31:40Z",
-        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/openidea-v0.1.63",
+        "version": "0.1.64",
+        "tag": "openidea-v0.1.64",
+        "published_at": "2026-12-30T02:52:20Z",
+        "release_url": "https://github.com/sondertara/xc-compatible-builds/releases/tag/openidea-v0.1.64",
         "assets": [
-          "OpenIDEA-0.1.63-linux-aarch64-installer.tar.gz",
-          "OpenIDEA-0.1.63-linux-aarch64-kylin.tar.gz",
-          "OpenIDEA-0.1.63-linux-amd64-installer.tar.gz",
-          "OpenIDEA-0.1.63-linux-amd64-kylin.tar.gz",
+          "OpenIDEA-0.1.64-linux-aarch64-installer.tar.gz",
+          "OpenIDEA-0.1.64-linux-aarch64-kylin.tar.gz",
+          "OpenIDEA-0.1.64-linux-amd64-installer.tar.gz",
+          "OpenIDEA-0.1.64-linux-amd64-kylin.tar.gz",
           "SHA256SUMS-aarch64.txt",
           "SHA256SUMS-amd64.txt"
         ]
