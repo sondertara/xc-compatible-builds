@@ -25,4 +25,5 @@ build_deps: >
 
 # 产物命名：与上游 release.yml 的 tar.gz 命名对齐
 # 上游为 GoNavi-0.9.4-Linux-Amd64.tar.gz，这里生成兼容版
+# 仅打包兼容 GUI 二进制（GoNavi）与 LICENSE/NOTICE
 artifact_name: "GoNavi-{version}-Linux-{arch}.tar.gz"

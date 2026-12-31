@@ -1,3 +1,4 @@
-- 使用 Ubuntu 20.04（glibc 2.31）与系统 `libwebkit2gtk-4.0-dev` 重建 Wails 二进制。
+- 使用 Ubuntu 20.04（glibc 2.31）与系统 `libwebkit2gtk-4.0-dev` 重建 Wails v2 桌面二进制；上游官方 Linux 4.0 包在 Ubuntu 22.04 构建，要求 `GLIBC_2.32/2.34`，麒麟 V10 无法直接运行。
+- 前端针对 WebKitGTK 2.38（JSC）降级：esbuild 将 ES2022 class static 块降级，并重写 Monaco/markdown/校验库中的正则后行断言；构建期 Fail-Closed 门禁防止回退（仅保留 mermaid 受保护的特性探测）。
 - 不修改上游业务代码；Go/Wails 版本由 `go.mod` 决定。
-- 产物按上游命名规则打包，附 `.sha256`。
+- 产物按上游命名规则打包，附 `.sha256`；应用内在线更新指向上游 glibc 2.34+ 包，请从本仓库 Release 覆盖升级。

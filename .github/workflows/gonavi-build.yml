@@ -122,7 +122,7 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
           apt-get update -qq
           apt-get install -y --no-install-recommends \
-            ca-certificates curl wget git sudo \
+            ca-certificates curl wget git sudo python3 \
             build-essential pkg-config file locales tzdata \
             libgtk-3-dev libwebkit2gtk-4.0-dev \
             upx-ucl libfuse2
@@ -149,6 +149,13 @@ jobs:
           ref: ${{ needs.resolve.outputs.tag }}
           fetch-depth: 1
 
+      - name: Checkout compat tools
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: .compat-tools
+
       - name: Setup Go
         uses: actions/setup-go@v6
         with:
@@ -157,7 +164,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
@@ -187,23 +194,32 @@ jobs:
           test -s frontend/dist/index.html
           test -s frontend/dist.tar.br
 
+      - name: Patch frontend for WebKitGTK 4.0 (JSC 2.38)
+        run: |
+          set -euo pipefail
+          # Upstream targets chrome109; lower class static blocks and rewrite
+          # RegExp lookbehind so the bundle parses on JSC 2.38 (WebKitGTK 2.38).
+          python3 .compat-tools/apps/gonavi/scripts/patch-web-assets.py \
+            --esbuild frontend/node_modules/.bin/esbuild \
+            frontend/dist
+          node frontend/scripts/pack-dist.mjs
+          test -s frontend/dist.tar.br
+          if cmp -s frontend/dist.tar.br tools/stub-dist.tar.br; then
+            echo "::error::frontend/dist.tar.br is still the stub after patching"
+            exit 1
+          fi
+
       - name: Build Wails binary
         run: |
           set +e
           VERSION="${{ needs.resolve.outputs.version }}"
-          # Upstream pins build:tags=webkit2_41 (Ubuntu 22.04+). Wails appends
-          # user tags to project tags, so the only safe override is clearing
-          # the project setting: empty tags = the default WebKitGTK 4.0 path.
-          python3 - <<'PY'
-          import json
-          p = "wails.json"
-          with open(p, encoding="utf-8") as f:
-              data = json.load(f)
-          data["build:tags"] = ""
-          with open(p, "w", encoding="utf-8") as f:
-              json.dump(data, f, indent=2, ensure_ascii=False)
-              f.write("\n")
-          PY
+          # Upstream pins build:tags=webkit2_41 and provides a helper that
+          # clears it for WebKitGTK 4.0; Wails merges project and CLI tags, so
+          # the project setting must be fixed before `wails build`.
+          if ! python3 scripts/ci-apply-wails-webkit-tags.py "4.0"; then
+            echo "::error::failed to apply WebKitGTK 4.0 build tags"
+            exit 1
+          fi
           wails build -s -skipbindings -trimpath -platform linux/${{ matrix.goarch }} -clean -o GoNavi -ldflags "-s -w -X GoNavi-Wails/internal/app.AppVersion=${VERSION}" 2>&1 | tee wails-build.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then

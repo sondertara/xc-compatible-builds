@@ -70,7 +70,7 @@
 | 适配路线 | 适用场景 | 核心实现机制 | 配置与说明 |
 | :--- | :--- | :--- | :--- |
 | **MyGO Web Sidecar** | 上游提供纯静态/独立 Web 后端的应用 | `ubuntu:20.04` 构建 `CGO_ENABLED=0` 纯 Go 外壳运行时 `dlopen` 系统 GTK3 + WebKitGTK 4.0；通过引擎代理将固定源 `http://<app>.localhost/` 路由至随机端口后端，前端降级适配 Safari 15.4 / 16.0 | [`dbx.yml`](configs/dbx.yml) · [`openidea.yml`](configs/openidea.yml) · [`mygo-sidecar`](shared/mygo-sidecar/README.md) |
-| **Go / Wails v2** | Wails v2 桌面应用 | `ubuntu:20.04` 下清理上游针对 Ubuntu 22.04+ 硬编码的 `webkit2_41` 标签，按 `go.mod` 锁定 Wails CLI 直接链接 WebKitGTK 4.0 原生编译 | [`gonavi.yml`](configs/gonavi.yml) |
+| **Go / Wails v2** | Wails v2 桌面应用 | `ubuntu:20.04` 下清理上游针对 Ubuntu 22.04+ 硬编码的 `webkit2_41` 标签，按 `go.mod` 锁定 Wails CLI 直接链接 WebKitGTK 4.0 原生编译；前端降级 WebKitGTK 2.38 语法 | [`gonavi.yml`](configs/gonavi.yml) |
 | **Electrobun Wrapper** | 发布预编译产物树的 Electrobun 应用 | `ubuntu:20.04` 下仅针对 WebKitGTK 4.0 + `libsoup-2.4` 重编替换 `libNativeWrapper.so`；转换前端 JSC 2.38 语法并随包附带 `libayatana-appindicator3` | [`thinkrail.yml`](configs/thinkrail.yml) · [`apps/thinkrail`](apps/thinkrail/README.md) |
 | **Tauri 2 / AppImage** | 强耦合 `wry`（需 `webkit2gtk-4.1`）且无独立 Web 后端的应用 | 在 `debian:bullseye`（`glibc 2.31`）定制镜像内预编译 `WebKitGTK 2.44.4` + `libsoup 3.2.3` 并缓存至 GHCR 复用 | [`template.yml`](configs/template.yml) · [`Dockerfile`](docker/tauri2-webkit41.Dockerfile) |
 | **Electron + Bazel Hermetic Natives** | Electron 主体已兼容但内置原生扩展 / Sidecar 在高版本 `glibc` 宿主机编译的桌面应用 | 保留兼容版 Electron（≤ `GLIBC_2.25`），改用上游仓内 Bazel `hermetic_cc_toolchain`（Zig CC，目标 `glibc 2.17`）重编 `.node` 扩展与内置 Sidecar，并配合用户态启动器解决非 root `chrome-sandbox` 问题 | [`ompgui.yml`](configs/ompgui.yml) · [`apps/ompgui`](apps/ompgui/README.md) |
@@ -160,6 +160,6 @@ jobs:
 
 ## 注意事项与已知边界
 
-- **应用内在线自更新**：兼容包针对麒麟底层运行库做了二进制或前端降级适配；若触发上游内置的在线自动更新，可能会被上游原版二进制覆盖（如 Electrobun 的 `libNativeWrapper.so`），建议通过本仓库最新安装包直接覆盖升级。
+- **应用内在线自更新**：兼容包针对麒麟底层运行库做了二进制或前端降级适配；若触发上游内置的在线自动更新，可能会被上游原版二进制覆盖（如 Electrobun 的 `libNativeWrapper.so`），建议通过本仓库最新安装包直接覆盖升级。GoNavi 应用内更新指向的上游 Linux 包要求 `GLIBC 2.32/2.34` 且二进制名不同，麒麟 V10 无法套用，请直接使用本仓库 Release。
 - **实机验证原则**：CI 中的 ABI 符号审计与容器 Xvfb 渲染冒烟已覆盖绝大多数启动崩溃与白屏问题，但首次接入新桌面框架时仍建议在麒麟 V10 实机核验输入法、系统托盘与文件对话框交互。
 - **GitHub 定时任务休眠机制**：公开仓库连续 60 天无提交活动时，GitHub 会自动暂停 `schedule` 定时巡检；如遇暂停，在 Actions 页面点击 **Enable workflow** 即可恢复。

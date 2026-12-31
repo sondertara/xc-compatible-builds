@@ -22,7 +22,7 @@ apps/<id>/
 | 应用 ID | 构建类型 (`build_type`) | 入口工作流 | 专属资产目录内容 |
 |---------|-------------------------|------------|------------------|
 | `dbx` | `mygo-sidecar` | `dbx-compat.yml` | [`apps/dbx/`](dbx/README.md)：`adapter.go`、`cmd/dbx-desktop/`、`assets/`、`installer.sh`、`scripts/` |
-| `gonavi` | `go-wails` | `gonavi-build.yml` | 无额外补丁目录（工作流内清理 `webkit2_41` 标签直编） |
+| `gonavi` | `go-wails` | `gonavi-build.yml` | [`apps/gonavi/`](gonavi/README.md)：`README.md`、`scripts/patch-web-assets.py`（WebKitGTK 2.38 前端语法降级与门禁） |
 | `thinkrail` | `prebuilt-wrapper` | `thinkrail-compat.yml` | [`apps/thinkrail/`](thinkrail/README.md)：`electrobun-2.0.8-webkit40.patch`、`patch-web-assets.py`、`third_party/`、`installer.sh` |
 | `ompgui` | `electron-hermetic-natives` | `ompgui-compat.yml` | [`apps/ompgui/`](ompgui/README.md)：`launcher.sh`、`installer.sh`、`scripts/verify-elf-abi.py` |
 | `openidea` | `mygo-sidecar` | `openidea-compat.yml` | [`apps/openidea/`](openidea/README.md)：`adapter.go`、`cmd/openidea-desktop/`、`assets/`、`installer.sh`、`scripts/`（前端 WebKit 兼容、CSS `color-mix` 降级、麒麟 LSP 原生化构建） |
